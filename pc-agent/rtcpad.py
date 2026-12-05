@@ -10,7 +10,9 @@
 
 봉투 형식 (ntfy 메시지 본문):  "1." + base64url(nonce 12B + AES-GCM 암호문)   AAD = 주제 이름
 평문: "z" + zlib(JSON)  또는 JSON 그대로
-JSON: {"k":"offer"|"answer"|"error", "s":세션ID, "f":"pad"|"pc", "ts":ms, "sdp":"…"}
+JSON: {"k":"hello"|"ice"|"offer"|"answer"|"error"|"diag", "s":세션ID, "f":"pad"|"pc", "ts":ms, "sdp":"…"}
+  hello(폰) → ice(PC: 중계 출입증 iceServers, 중계를 안 켰으면 []) → offer(폰) → answer(PC)
+  (예전 PC 프로그램은 hello에 답이 없음 → 폰은 잠깐 기다렸다가 중계 없이 offer)
 """
 import asyncio
 import base64
@@ -37,7 +39,7 @@ STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 MAX_SESSIONS = 3
 CONNECT_TIMEOUT_S = 30
 STALE_S = 90            # 이보다 오래된 신호 메시지는 무시 (ntfy 서버 시각 기준)
-GATHER_S = 2            # STUN 응답 기다리는 최대 시간 (aioice 기본 5초 — 안 쓰는 어댑터 때문에 매번 5초 늦어짐)
+GATHER_S = 3            # STUN·TURN 응답 기다리는 최대 시간 (aioice 기본 5초 — 안 쓰는 어댑터 때문에 매번 5초 늦어짐)
 UA = "PCRemoteTouchpad"
 
 
@@ -255,8 +257,11 @@ class Session:
 class PadService:
     """신호 구독 + WebRTC 응답. 입력은 dispatcher.handle(문자열) 로 넘김."""
 
-    def __init__(self, dispatcher, on_change=None, ntfy=NTFY, pad_url=PAD_URL, stun=None):
+    def __init__(self, dispatcher, on_change=None, ntfy=NTFY, pad_url=PAD_URL, stun=None, ice_provider=None,
+                 version=""):
         self.disp = dispatcher
+        self.ice_provider = ice_provider      # () → 중계 iceServers 목록 또는 None (네트워크 호출, 막힘)
+        self.version = version
         self.on_change = on_change or (lambda: None)
         self.ntfy, self.pad_url = ntfy, pad_url
         self.stun = stun if stun is not None else STUN
@@ -316,39 +321,70 @@ class PadService:
             m, z = unseal(link.key, topic, text)
         except Exception:
             return                                         # 우리 키로 안 풀림 → 무시
-        if m.get("f") == "pad" and m.get("k") == "diag":
-            log.info("phone diag (session %s): %s", str(m.get("s"))[:8],
-                     json.dumps(m.get("d"), ensure_ascii=False)[:3000])
-            return
-        if m.get("f") != "pad" or m.get("k") != "offer":
+        kind = m.get("k")
+        if m.get("f") != "pad" or kind not in ("hello", "offer", "diag"):
             return
         sid = str(m.get("s") or "")[:40]
-        sdp = m.get("sdp")
+        if kind == "diag":
+            log.info("phone diag (session %s): %s", sid[:8], json.dumps(m.get("d"), ensure_ascii=False)[:3000])
+            return
         ts = m.get("ts") or 0
-        if not sid or not isinstance(sdp, str) or len(sdp) > 20000 or sid in self.seen:
+        if not sid or (sid, kind) in self.seen:
             return
         if msg_time and abs(ts / 1000 - msg_time) > 600:
-            log.info("offer %s ignored (clock gap %.0fs)", sid, ts / 1000 - msg_time)
+            log.info("%s %s ignored (clock gap %.0fs)", kind, sid, ts / 1000 - msg_time)
             return
-        self.seen[sid] = time.time()
+        self.seen[(sid, kind)] = time.time()
         for k, v in list(self.seen.items()):
             if time.time() - v > 3600:
                 self.seen.pop(k, None)
+        if kind == "hello":
+            asyncio.run_coroutine_threadsafe(self._hello(link, sid, z), self.loop)
+            return
+        sdp = m.get("sdp")
+        if not isinstance(sdp, str) or len(sdp) > 20000:
+            return
         log.info("offer from phone (session %s): %s", sid[:8], cand_summary(sdp))
         asyncio.run_coroutine_threadsafe(self._answer(link, sid, sdp, z), self.loop)
 
     # ----- WebRTC (rtc 루프) -----
-    def _config(self):
+    async def _relay_ice(self):
+        """중계 출입증 (켜져 있을 때만). 1시간짜리를 재사용하니 보통 바로 나옴."""
+        if not self.ice_provider:
+            return None
+        try:
+            return await self.loop.run_in_executor(None, self.ice_provider)
+        except Exception as e:
+            log.warning("relay credentials: %s", e)
+            return None
+
+    def _config(self, ice=None):
         from aiortc import RTCConfiguration, RTCIceServer
-        return RTCConfiguration(iceServers=[RTCIceServer(urls=u) for u in self.stun[:1]])
+        servers = [RTCIceServer(urls=u) for u in self.stun[:1]]
+        if ice:
+            import relay
+            turn = relay.pc_config(ice)
+            if turn:
+                servers.append(turn)
+        return RTCConfiguration(iceServers=servers)
+
+    async def _hello(self, link, sid, compress):
+        ice = await self._relay_ice()
+        log.info("hello from phone (session %s) → relay %s", sid[:8], "on" if ice else "off")
+        reply = {"k": "ice", "s": sid, "f": "pc", "ts": int(time.time() * 1000), "ice": ice or [], "v": self.version}
+        try:
+            await self.loop.run_in_executor(None, publish, self.ntfy, link.topic, seal(link.key, link.topic, reply, compress))
+        except Exception as e:
+            log.warning("could not send hello reply: %s", e)
 
     async def _answer(self, link, sid, sdp, compress):
         from aiortc import RTCPeerConnection, RTCSessionDescription
         try:
+            ice = await self._relay_ice()
             while len(self.sessions) >= MAX_SESSIONS:         # 가장 오래된 연결부터 정리
                 old = min(self.sessions.values(), key=lambda s: s.started)
                 await self._drop(old.sid, "too many")
-            pc = RTCPeerConnection(self._config())
+            pc = RTCPeerConnection(self._config(ice))
             sess = Session(sid, pc)
             self.sessions[sid] = sess
             self._wire(sess)

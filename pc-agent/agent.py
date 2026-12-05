@@ -23,10 +23,11 @@ import time
 
 import c3link
 import nettest
+import relay
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.1.5"
+VERSION = "1.2.0"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -56,6 +57,16 @@ T = {
                         "윈도우 방화벽을 허용했는데도 막히면 백신 방화벽(V3·알약 등)이나 공유기·회선이 막는 거예요.",
         "net_unknown": "네트워크 진단: 확인 서버에 닿지 않아서 판단하지 못했어요.",
         "net_warn": "⚠ 밖에서 오는 연결 막힘",
+        "relay_on": "중계: 켜짐 (클라우드플레어)",
+        "relay_err": "중계: 키 확인 실패 ({e})",
+        "relay_paste": "중계 키 붙여넣기 (클라우드플레어 TURN)",
+        "relay_page": "중계 키 만드는 화면 열기",
+        "relay_off": "중계 끄기 (키 지우기)",
+        "relay_ok": "중계를 켰어요 ✅\n직통이 안 되는 곳(통신사 5G 등)에선 클라우드플레어를 거쳐 연결돼요.",
+        "relay_nokey": "클립보드에서 TURN 키를 못 찾았어요.\n클라우드플레어 TURN 키 화면에서 Ctrl+A → Ctrl+C로 통째로 복사한 다음 다시 눌러 주세요.\n"
+                       "(Turn Token ID와 API Token이 둘 다 들어 있어야 해요)",
+        "relay_bad": "TURN 키가 맞지 않아요 ({e}).\n키 ID와 API 토큰을 다시 확인해 주세요.",
+        "relay_cleared": "중계를 껐어요. 이 PC에 저장된 TURN 키를 지웠어요.",
         "already": "이미 실행 중이에요. 화면 오른쪽 아래 트레이 아이콘을 확인해 주세요.",
         "installed": "설치 완료! 텔레그램에서 🖱️ 마우스를 눌러 보세요.",
         "started": "실행 중이에요. 텔레그램에서 🖱️ 마우스를 누르면 폰이 터치패드가 돼요.",
@@ -100,6 +111,16 @@ T = {
                         "If the Windows firewall is already allowed, an antivirus firewall or your router/line is blocking it.",
         "net_unknown": "Network check: couldn't reach the test server, so it couldn't tell.",
         "net_warn": "⚠ Incoming connections blocked",
+        "relay_on": "Relay: on (Cloudflare)",
+        "relay_err": "Relay: key check failed ({e})",
+        "relay_paste": "Paste relay key (Cloudflare TURN)",
+        "relay_page": "Open the page to create a relay key",
+        "relay_off": "Turn relay off (delete key)",
+        "relay_ok": "Relay is on ✅\nWhere a direct connection isn't possible (e.g. mobile 5G), it connects through Cloudflare.",
+        "relay_nokey": "No TURN key found in the clipboard.\nOn Cloudflare's TURN key page press Ctrl+A → Ctrl+C to copy everything, then try again.\n"
+                       "(It needs both the Turn Token ID and the API Token)",
+        "relay_bad": "The TURN key didn't work ({e}).\nCheck the key ID and API token again.",
+        "relay_cleared": "Relay turned off. The TURN key saved on this PC was deleted.",
         "already": "It's already running. Check the tray icon at the bottom right of the screen.",
         "installed": "Installed! Tap 🖱️ Mouse in Telegram.",
         "started": "Running. Tap 🖱️ Mouse in Telegram to use your phone as a touchpad.",
@@ -172,8 +193,10 @@ class Agent:
         else:
             from winput import WinInjector
             inj = WinInjector()
+        self.relay = relay.TurnKey(log_dir())
         self.svc = PadService(Dispatcher(inj), on_change=self.refresh,
-                              ntfy=args.ntfy, pad_url=args.pad_url)
+                              ntfy=args.ntfy, pad_url=args.pad_url,
+                              ice_provider=self.relay.ice_servers, version=VERSION)
 
     # ---------- 표시 ----------
     def url(self):
@@ -194,6 +217,8 @@ class Agent:
                 "none": t["board_none"], "busy": t["board_busy"], "old": t["board_old"],
                 "err": t["board_err"].format(e=st.board_err), "wait": t["board_wait"],
             }[st.board])
+        if self.relay.configured:
+            lines.append(t["relay_err"].format(e=self.relay.error) if self.relay.error else t["relay_on"])
         if self.net == "filtered":
             lines.append(t["net_warn"])
         return lines
@@ -340,6 +365,35 @@ class Agent:
         elif self.net == "filtered":
             self.notify(key)
 
+    def do_relay_paste(self, *_):
+        def work():
+            from winput import get_clipboard
+            key = relay.parse_key(get_clipboard())
+            if not key:
+                self.notify("relay_nokey", once=False)
+                return
+            try:
+                relay.TurnKey.fetch(*key, ttl=600)
+            except Exception as e:
+                log.warning("TURN key check failed: %s", e)
+                code = getattr(e, "code", None)
+                self.notify("relay_bad", self.t["relay_bad"].format(e=f"HTTP {code}" if code else str(e)[:60]), once=False)
+                return
+            self.relay.save(*key)
+            log.info("TURN key saved (id %s…)", key[0][:6])
+            self.notify("relay_ok", once=False)
+            self.refresh()
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_relay_page(self, *_):
+        import webbrowser
+        webbrowser.open(relay.DASH_URL)
+
+    def do_relay_off(self, *_):
+        self.relay.clear()
+        self.notify("relay_cleared", once=False)
+        self.refresh()
+
     def do_nettest(self, *_):
         threading.Thread(target=self.run_nettest, daemon=True).start()
 
@@ -380,11 +434,15 @@ class Agent:
         info = lambda i: I(lambda _: (self.status_lines() + [""])[i], None, enabled=False,
                            visible=lambda _: len(self.status_lines()) > i)
         menu = pystray.Menu(
-            info(0), info(1), info(2),
+            info(0), info(1), info(2), info(3),
             pystray.Menu.SEPARATOR,
             I(t["resend"], self.do_resend),
             I(t["copy"], self.do_copy),
             I(t["newlink"], self.do_newlink),
+            pystray.Menu.SEPARATOR,
+            I(t["relay_paste"], self.do_relay_paste),
+            I(t["relay_page"], self.do_relay_page),
+            I(t["relay_off"], self.do_relay_off, visible=lambda _: self.relay.configured),
             I(t["firewall"], self.do_firewall),
             I(t["nettest"], self.do_nettest),
             I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
@@ -405,6 +463,8 @@ class Agent:
             if not secret:
                 save_secret(link.secret)
         threading.Thread(target=self.sync_loop, name="sync", daemon=True).start()
+        if self.relay.configured:          # 중계 출입증 미리 받아 둠 (첫 연결 빠르게, 키 문제면 트레이에 표시)
+            threading.Thread(target=lambda: (self.relay.ice_servers(), self.refresh()), daemon=True).start()
         if self.args.no_tray or not IS_WIN:
             if sys.stdout:
                 print("touchpad url:", self.url(), flush=True)

@@ -399,19 +399,33 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li><b>Win + R</b> → <code>netplwiz</code> → <b>사용자 이름과 암호를 입력해야 이 컴퓨터를 사용할 수 있음</b> 체크를 해제하고 확인 → 암호 입력.</li>
     </ol>
     <p>자동 로그인을 켜면 전원만 켜도 바로 로그인돼요. 집에서 다른 사람이 PC를 만질 수 있다면 켜지 않는 게 좋아요.</p>
-    <h3>9-4. 안 될 때</h3>
+    <h3>9-4. 중계 켜기 (5G 등에서 연결이 안 될 때)</h3>
+    <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. 내 클라우드플레어 계정을 쓰는데, 터치패드는 데이터를 아주 조금만 써서 무료 사용량(월 1,000GB) 안에서 충분해요. 직통이 되는 곳에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
+    <ol>
+      <li><a href="https://dash.cloudflare.com/sign-up">클라우드플레어 가입</a> (이메일 인증). 결제 수단 등록을 요구할 수 있는데, 터치패드 용량으로는 무료 범위를 넘지 않아요.</li>
+      <li><a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">TURN Server 화면</a>(왼쪽 메뉴 Realtime → <b>TURN Server</b>, RealtimeKit·Serverless SFU 아님) → <b>Create</b> → 이름은 아무거나 → 만들기.</li>
+      <li>Turn Token ID와 API Token이 나온 화면에서 <b>Ctrl+A → Ctrl+C</b> (통째로 복사).</li>
+      <li>PC 트레이 아이콘 → <b>중계 키 붙여넣기</b> → "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이에 "중계: 켜짐"이 보여요.</li>
+    </ol>
+    <ul>
+      <li>API Token은 그 화면에서 한 번만 보여 줘요. 잃어버리면 TURN 키를 새로 만들어서 다시 붙여 넣으면 돼요.</li>
+      <li>키는 이 PC에만 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
+      <li>연결되면 터치패드 위쪽 지연 시간 옆에 <b>직통</b> 또는 <b>중계</b>가 표시돼요.</li>
+      <li>끄려면 트레이 → <b>중계 끄기</b>.</li>
+    </ul>
+    <h3>9-5. 안 될 때</h3>
     <table>
       <tr><th>증상</th><th>확인할 것</th></tr>
       <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>트레이 아이콘이 있는지 확인해요. 없으면 시작 메뉴에서 <b>PC 원격 터치패드</b>를 켜요. 방금 켰다면 10초쯤 뒤에 다시 눌러요.</td></tr>
       <tr><td>"PC가 응답하지 않아요"</td><td>PC와 PC 프로그램이 켜져 있는지 확인해요 (원격으로 켰다면 윈도우 로그인까지 됐는지, 9-3). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
-      <tr><td>"PC는 찾았는데 직통 연결이 안 돼요"</td><td>먼저 PC 트레이 메뉴 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
+      <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>중계 켜기(9-4)</b>를 하면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
       <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
       <tr><td>트레이: "보드: USB에서 못 찾음"</td><td>보드가 PC USB에 꽂혀 있는지 확인해요.</td></tr>
       <tr><td>트레이: "설정 페이지가 사용 중"</td><td>이 설정 페이지를 닫으면 자동으로 다시 알려요.</td></tr>
       <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 <b>실험 버전 받기</b>를 켜고 펌웨어를 업데이트해요 (2.4.0 이상).</td></tr>
       <tr><td>커서가 너무 느리거나 빨라요</td><td>⚙︎에서 감도를 조절해요. 윈도우 마우스 설정의 "포인터 정확도 향상"도 영향을 줘요.</td></tr>
     </table>
-    <h3>9-5. 보안·제거</h3>
+    <h3>9-6. 보안·제거</h3>
     <ul>
       <li>링크에는 PC 프로그램이 처음 만든 비밀값이 들어 있고, PC에 저장돼서 재부팅해도 그대로예요. 링크는 등록된 텔레그램 계정에만 보내지고, 폰에서 한 번 열면 주소창에서 지우고 폰(브라우저·홈 화면 앱)에만 기억해 둬요. 링크가 있으면 PC가 켜져 있는 동안 어디서든 마우스를 움직일 수 있으니 다른 사람에게 보내지 마세요. 걱정되면 트레이 메뉴 → <b>새 링크 만들기</b>로 예전 링크를 바로 끊어요.</li>
       <li>연결 정보는 링크의 비밀값으로 암호화(AES-GCM)해서 주고받아서 ntfy.sh도 내용을 볼 수 없어요. 직통 연결은 WebRTC 기본 암호화(DTLS)로 보호돼요.</li>
@@ -637,19 +651,33 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li><b>Win + R</b> → <code>netplwiz</code> → untick <b>Users must enter a user name and password to use this computer</b> → OK → enter your password.</li>
     </ol>
     <p>With automatic sign-in, just powering on signs you in. If other people can touch your PC at home, it's better not to turn it on.</p>
-    <h3>9-4. Troubleshooting</h3>
+    <h3>9-4. Turn on the relay (if it won't connect on 5G etc.)</h3>
+    <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses your own Cloudflare account, and the touchpad uses so little data that the free allowance (1,000 GB/month) is plenty. Where a direct connection works it still connects directly; the relay is only used when direct fails.</p>
+    <ol>
+      <li><a href="https://dash.cloudflare.com/sign-up">Sign up for Cloudflare</a> (email verification). It may ask for a payment method; the touchpad won't exceed the free allowance.</li>
+      <li><a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">TURN Server page</a> (left menu Realtime → <b>TURN Server</b>, not RealtimeKit or Serverless SFU) → <b>Create</b> → any name → create.</li>
+      <li>On the page showing the Turn Token ID and API Token, press <b>Ctrl+A → Ctrl+C</b> (copy everything).</li>
+      <li>PC tray icon → <b>Paste relay key</b> → when "Relay is on ✅" appears, you're done. The tray shows "Relay: on".</li>
+    </ol>
+    <ul>
+      <li>The API Token is shown only once on that page. If you lose it, create a new TURN key and paste again.</li>
+      <li>The key is stored only on this PC, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
+      <li>Once connected, <b>direct</b> or <b>relay</b> appears next to the latency at the top of the touchpad.</li>
+      <li>To turn it off: tray → <b>Turn relay off</b>.</li>
+    </ul>
+    <h3>9-5. Troubleshooting</h3>
     <table>
       <tr><th>Symptom</th><th>What to check</th></tr>
       <tr><td>"The PC app isn't running"</td><td>Check for the tray icon. If it's missing, start <b>PC Remote Touchpad</b> from the Start menu. If you just started it, try again in about 10 seconds.</td></tr>
       <tr><td>"Your PC isn't answering"</td><td>Make sure the PC and the PC app are running (after a remote power-on, check that Windows signed in, 9-3). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
-      <tr><td>"Found your PC, but a direct connection couldn't be made"</td><td>First use PC tray menu → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. Since no relay server is used, it may not work on such networks.</td></tr>
+      <tr><td>"Found your PC, but couldn't connect"</td><td><b>Turning on the relay (9-4)</b> fixes most cases. Before that, use PC tray menu → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. Since no relay server is used, it may not work on such networks.</td></tr>
       <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
       <tr><td>Tray: "Board: not found on USB"</td><td>Check that the board is plugged into the PC's USB.</td></tr>
       <tr><td>Tray: "settings page is using it"</td><td>Close this settings page and it retries automatically.</td></tr>
       <tr><td>Tray: "firmware update needed"</td><td>Turn on <b>Get experimental versions</b> on the Settings tab and update the firmware (2.4.0 or later).</td></tr>
       <tr><td>The pointer is too slow or fast</td><td>Adjust the speed under ⚙︎. Windows' "Enhance pointer precision" mouse setting also affects it.</td></tr>
     </table>
-    <h3>9-5. Security and removal</h3>
+    <h3>9-6. Security and removal</h3>
     <ul>
       <li>The link contains a secret the PC app made once and saved, so it stays the same after reboots. It's only sent to the registered Telegram account, and once opened on your phone it's removed from the address bar and remembered only on the phone (browser or home-screen app). Anyone with the link can move your mouse from anywhere while the PC is on, so don't share it. If you're worried, use tray menu → <b>Make a new link</b> to cut off old links right away.</li>
       <li>Connection details are encrypted (AES-GCM) with the link's secret, so ntfy.sh can't read them. The direct connection is protected by WebRTC's built-in encryption (DTLS).</li>

@@ -64,6 +64,17 @@ tools/publish_firmware.py     빌드 결과를 안정/실험 채널에 반영 (f
 - 다운로드: 안정 https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe · 실험 https://github.com/lewerelectronic/pc-power/releases/download/pc-agent-exp/PCRemoteTouchpad.exe
 - 로컬 테스트(윈도우 아니어도 됨): `pip install -r pc-agent/requirements.txt` 후 `python pc-agent/agent.py --mock --no-tray --no-serial` → 링크가 출력되고, 입력 대신 로그로 기록. `--selftest`는 WebRTC·암호 자체 점검
 
+### 중계 (선택, PC 프로그램 1.2.0~)
+
+직통(STUN 홀 펀칭)이 안 되는 망(통신사 5G에서 폰→PC UDP가 안 닿는 경우, PC가 공유기 뒤 + 폰이 대칭형 NAT 등)용.
+고객 **자기 클라우드플레어 계정**의 TURN 키(Turn Token ID 32자 + API Token 64자)를 트레이 '중계 키 붙여넣기'로 넣음
+(대시보드 화면을 Ctrl+A·Ctrl+C로 통째로 복사하면 `relay.parse_key`가 찾아냄 → 바로 출입증 받아 보기로 확인 → `turn.json`에 DPAPI로 저장).
+
+- 연결마다: 폰 `hello` → PC가 `POST rtc.live.cloudflare.com/v1/turn/keys/<ID>/credentials/generate-ice-servers`(Bearer 토큰, ttl 1시간, 10분 남을 때까지 재사용)로 받은 iceServers를 `ice`로 답 → 폰은 STUN + 그 목록(443 TLS 포함)으로 offer, PC(aiortc)는 STUN + UDP TURN 하나로 answer
+- 고객 토큰은 PC 밖으로 안 나가고, 폰엔 1시간짜리 출입증만. 키가 없으면 `ice: []` → 지금처럼 직통만
+- 클라우드플레어: 월 1,000GB 무료(SFU+TURN 합산), 이후 GB당 0.05달러 — 터치패드는 사용량이 아주 적음. 가입할 때 결제 수단 등록을 요구할 수 있음
+- 폰 화면에 연결 경로(직통/중계) 표시
+
 ## 업데이트 채널 (안정 / 실험)
 
 - 펌웨어 `FW_STABLE`, PC 프로그램 `STABLE`로 정해요. 빌드하면 Actions가 알아서 나눠 올려요.
@@ -121,6 +132,7 @@ XIAO ESP32C3는 GPIO4가 `D2` 핀이에요. PC357(미니 플랫)도 핀 순서�
 
 ## 바뀐 점
 
+- **PC 프로그램 v1.2.0 (실험)**: 클라우드플레어 TURN 중계(선택) — 트레이 '중계 키 붙여넣기', 폰은 hello로 출입증을 받아서 연결, 화면에 직통/중계 표시 · 1.1.2~1.1.5: 직통 진단 로그(ICE, 폰 쪽 getStats), 네트워크 진단(밖에서 오는 UDP), 업데이트 때 예전 버전 강제 종료
 - **PC 프로그램 v1.1.1 (실험)**: 폰이 5G일 때 직통 연결이 안 되던 것 — 윈도우 방화벽이 폰의 연결 확인 패킷을 막아서. 설치 때 이 프로그램의 UDP 받기 허용(UAC), 트레이 '방화벽 허용', 연결 후보 요약을 로그에
 - **v2.4.0 (실험)** + **PC 프로그램 v1.1.0 (실험)**: 폰 터치패드를 WebRTC 직통으로 바꿈 — 와이파이가 달라도, 밖에서 모바일 데이터로도 연결. 와이파이 직결(내부망 HTTP 서버)·방화벽 규칙 삭제. 터치패드 페이지는 GitHub Pages(`pad/`), 처음 연결 정보는 ntfy.sh로 암호화해서 교환, 지연(ms) 표시 · 링크 고정(PC에 저장, 수동 교체) + 터치패드 PWA(홈 화면 아이콘으로 바로 연결, 아이폰은 처음 한 번 붙여넣기) · 시리얼 `agent{pad}`로 변경 · 업데이트 채널 분리: 설정 페이지 **실험 버전 받기**(`set{exp}`), ota.json `"exp"`, `manifest-exp.json`, Release `pc-agent-exp` · 실험 빌드는 버전 뒤 (실험) · 설명서 9장·12장
 - **v2.3.4 (stable)**: 자동 업데이트 기능 삭제 → 업데이트는 수동만(🔄 업데이트·USB). 잘 돌아가는 보드가 예상치 못하게 바뀌지 않게 · 검증된 빌드 표시 `FW_STABLE` → 📊 상태·업데이트 안내·설정 페이지에서 버전 뒤 (stable), ota.json·manifest에 `stable` 필드

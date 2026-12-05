@@ -110,6 +110,33 @@ class WinInjector:
             _send(_key(VK_CONTROL), _key(VK_V), _key(VK_V, True), _key(VK_CONTROL, True))
 
 
+user32.GetClipboardData.argtypes = (wintypes.UINT,)
+user32.GetClipboardData.restype = wintypes.HANDLE
+
+
+def get_clipboard():
+    """클립보드 글자 (없으면 "")."""
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.03)
+    else:
+        return ""
+    try:
+        h = user32.GetClipboardData(CF_UNICODETEXT)
+        if not h:
+            return ""
+        p = kernel32.GlobalLock(h)
+        if not p:
+            return ""
+        try:
+            return ctypes.wstring_at(p)
+        finally:
+            kernel32.GlobalUnlock(h)
+    finally:
+        user32.CloseClipboard()
+
+
 def set_clipboard(s):
     data = s.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-16-le") + b"\0\0"
     for _ in range(10):                      # 다른 프로그램이 잡고 있으면 잠깐 기다림

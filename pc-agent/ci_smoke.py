@@ -27,6 +27,10 @@ except Exception as e:
     print("WARN: clipboard test:", e)
 
 print("korean UI:", winsys.is_korean())
+secret = b"0123456789abcdef" * 4
+enc = winsys.dpapi_protect(secret)
+assert enc != secret and winsys.dpapi_unprotect(enc) == secret
+print("DPAPI round-trip OK")
 print("autostart:", winsys.autostart_enabled())
 print("firewall rule (UDP):", winsys.firewall_rule_ok())
 print("install dir:", winsys.install_dir())

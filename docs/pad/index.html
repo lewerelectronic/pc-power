@@ -135,11 +135,11 @@
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const S = {
     ko: { finding:"PC 찾는 중…", direct:"직통 연결 중…", connected:"연결됨", lost:"끊겼어요 · 다시 연결 중…",
-      again:"다시 연결 중…", off:"연결 안 됨",
+      again:"다시 연결 중…", off:"연결 안 됨", viaDirect:"직통", viaRelay:"중계",
       badlink:"링크가 잘못됐어요. 텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
       net:"인터넷에 연결할 수 없어요. 폰의 인터넷 연결을 확인해 주세요.",
       nopc:"PC가 응답하지 않아요. PC와 'PC 원격 터치패드' 프로그램이 켜져 있는지 확인해 주세요. 링크가 오래됐다면 텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
-      p2p:"PC는 찾았는데 직통 연결이 안 돼요. 네트워크(공유기·통신사)가 막고 있을 수 있어요. 와이파이 ↔ 모바일 데이터를 바꿔서 다시 해 보세요.",
+      p2p:"PC는 찾았는데 연결이 안 돼요. 네트워크(공유기·통신사)가 막고 있을 수 있어요. PC 트레이 메뉴에서 '중계 키'를 넣으면 이런 곳에서도 연결돼요 (설명서 9장).",
       pcerr:"PC 프로그램에서 오류가 났어요. PC 프로그램을 다시 켜 주세요.",
       nortc:"이 브라우저에선 쓸 수 없어요. 크롬이나 사파리로 열어 주세요.",
       retry:"다시 시도", relink:"링크 바꾸기",
@@ -153,11 +153,11 @@
       invert:"스크롤 방향 반대로", done:"닫기",
       note:"와이파이가 달라도, 밖에서 모바일 데이터로도 연결돼요.<br>홈 화면에 추가하면 PC가 켜져 있을 때 아이콘만 눌러 바로 연결돼요.<br>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.<br>관리자 권한 창·잠금 화면은 조작할 수 없어요.<br>재생·10초·전체 버튼은 유튜브 단축키(Space/J/L/F)를 보내요." },
     en: { finding:"Looking for your PC…", direct:"Connecting directly…", connected:"Connected", lost:"Disconnected · reconnecting…",
-      again:"Reconnecting…", off:"Not connected",
+      again:"Reconnecting…", off:"Not connected", viaDirect:"direct", viaRelay:"relay",
       badlink:"This link is invalid. Tap 🖱️ Mouse in Telegram again.",
       net:"Can't reach the internet. Check your phone's connection.",
       nopc:"Your PC isn't answering. Make sure the PC and the 'PC Remote Touchpad' app are running. If this link is old, tap 🖱️ Mouse in Telegram again.",
-      p2p:"Found your PC, but a direct connection couldn't be made. Your network may be blocking it. Try switching between Wi-Fi and mobile data.",
+      p2p:"Found your PC, but couldn't connect. Your network may be blocking it. Add a relay key from the PC's tray menu to connect on such networks (guide, chapter 9).",
       pcerr:"The PC app ran into an error. Restart the PC app.",
       nortc:"This browser isn't supported. Open the link in Chrome or Safari.",
       retry:"Try again", relink:"Change link",
@@ -321,6 +321,26 @@
     } catch (e) { return { err: String(e) }; }
   }
 
+  // 연결 경로: 직통 / 중계(클라우드플레어)
+  let route = "";
+  async function showRoute(p) {
+    for (let i = 0; i < 5 && p === pc; i++) {
+      try {
+        const st = await p.getStats(), c = {};
+        let pair = null;
+        st.forEach((r) => { if (r.type === "local-candidate" || r.type === "remote-candidate") c[r.id] = r; });
+        st.forEach((r) => { if (r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+        if (!pair) st.forEach((r) => { if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) pair = r; });
+        if (pair) {
+          const relayed = [c[pair.localCandidateId], c[pair.remoteCandidateId]].some((x) => x && x.candidateType === "relay");
+          route = relayed ? S.viaRelay : S.viaDirect;
+          return;
+        }
+      } catch (e) {}
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+
   let sid = "";
   async function connect() {
     if (busy || dead || live) return;
@@ -330,27 +350,36 @@
       if (!key) await setup();
       setStatus(S.finding);
       sid = hex(crypto.getRandomValues(new Uint8Array(8)));
-      let gotAnswer;
+      let gotAnswer, gotIce;
       const answer = new Promise((res) => { gotAnswer = res; });
+      const iceReply = new Promise((res) => { gotIce = res; });
       sub = subscribe(async (text) => {
-        try { const m = await unseal(text); if (m.f === "pc" && m.s === sid) gotAnswer(m); } catch (e) {}
+        try {
+          const m = await unseal(text);
+          if (m.f !== "pc" || m.s !== sid) return;
+          if (m.k === "ice") gotIce(m); else gotAnswer(m);
+        } catch (e) {}
       });
       await withTimeout(sub.ready, 10000, "net");
+      // 1) hello → PC가 중계(TURN) 출입증을 줌 (중계를 안 켰으면 빈 목록, 예전 PC 프로그램은 답 없음 → 그냥 진행)
+      await publish(await seal({ k: "hello", s: sid, f: "pad", ts: Date.now() }));
+      let relayIce = [];
+      try { const r = await withTimeout(iceReply, 5000, "nohello"); relayIce = Array.isArray(r.ice) ? r.ice : []; } catch (x) {}
       teardown();
-      pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
+      pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }].concat(relayIce) });
       ctl = pc.createDataChannel("ctl");
       mv = pc.createDataChannel("mv", { ordered: false, maxRetransmits: 0 });
       const mine = pc;
       ctl.onmessage = (e) => {
         lastPong = Date.now();
-        try { const m = JSON.parse(e.data); if (m.t === "p" && m.n) $("rtt").textContent = Math.max(1, Date.now() - m.n) + "ms"; } catch (x) {}
+        try { const m = JSON.parse(e.data); if (m.t === "p" && m.n) $("rtt").textContent = Math.max(1, Date.now() - m.n) + "ms" + (route ? " · " + route : ""); } catch (x) {}
       };
       ctl.onclose = () => { if (pc === mine) lost(); };
       pc.onconnectionstatechange = () => { if (pc === mine && pc.connectionState === "failed") lost(); };
       await pc.setLocalDescription(await pc.createOffer());
       await gathered(pc, 2500);
       await publish(await seal({ k: "offer", s: sid, f: "pad", ts: Date.now(), sdp: pc.localDescription.sdp }));
-      const ans = await withTimeout(answer, 15000, "nopc");
+      const ans = await withTimeout(answer, relayIce.length ? 15000 : 12000, "nopc");
       sub.close(); sub = null;
       if (ans.k !== "answer") throw err("pcerr");
       setStatus(S.direct);
@@ -359,6 +388,7 @@
       live = true; fails = 0; retry = 1000; lastPong = Date.now();
       setStatus(S.connected, "ok"); showMsg("");
       send({ t: "p", n: Date.now() });
+      showRoute(pc);
     } catch (e) {
       const code = (e && e.code) || "net";
       if (code === "p2p" && pc && key) {

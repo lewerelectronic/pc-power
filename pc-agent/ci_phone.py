@@ -19,6 +19,7 @@ async def main(secret_b64, ntfy):
     loop = asyncio.get_running_loop()
     sid = secrets.token_hex(8)
     answer = loop.create_future()
+    ice_reply = loop.create_future()
     opened = threading.Event()
 
     def on_msg(topic, t, text):
@@ -27,7 +28,8 @@ async def main(secret_b64, ntfy):
         except Exception:
             return
         if m.get("f") == "pc" and m.get("s") == sid:
-            loop.call_soon_threadsafe(lambda: answer.done() or answer.set_result(m))
+            fut = ice_reply if m.get("k") == "ice" else answer
+            loop.call_soon_threadsafe(lambda: fut.done() or fut.set_result(m))
 
     sub = rtcpad.Subscription(ntfy, link.topic, on_msg, lambda: opened.set())
     for _ in range(100):
@@ -37,6 +39,10 @@ async def main(secret_b64, ntfy):
     assert sub.connected, "could not subscribe to ntfy"
     print("subscribed to", ntfy)
 
+    hello = rtcpad.seal(link.key, link.topic, {"k": "hello", "s": sid, "f": "pad", "ts": int(time.time() * 1000)})
+    await loop.run_in_executor(None, rtcpad.publish, ntfy, link.topic, hello)
+    r = await asyncio.wait_for(ice_reply, 20)
+    print(f"hello reply: relay servers {len(r.get('ice') or [])}, PC app v{r.get('v')}")
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=rtcpad.STUN[0])]))
     ch = pc.createDataChannel("ctl")
     got = loop.create_future()

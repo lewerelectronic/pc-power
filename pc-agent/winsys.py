@@ -196,6 +196,43 @@ def remove_firewall_rule():
     return bool(rc) and rc > 32
 
 
+# ---------- DPAPI: 이 윈도우 사용자만 풀 수 있게 잠금 (중계 키 저장용) ----------
+class _BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+_crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+_crypt32.CryptProtectData.argtypes = (ctypes.POINTER(_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_BLOB), ctypes.c_void_p,
+                                      ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_BLOB))
+_crypt32.CryptUnprotectData.argtypes = (ctypes.POINTER(_BLOB), ctypes.c_void_p, ctypes.POINTER(_BLOB), ctypes.c_void_p,
+                                        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_BLOB))
+kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+
+
+def _dpapi(data, protect):
+    buf = ctypes.create_string_buffer(data, len(data))
+    src = _BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out = _BLOB()
+    if protect:      # 0x1 = CRYPTPROTECT_UI_FORBIDDEN
+        ok = _crypt32.CryptProtectData(ctypes.byref(src), "PCRemoteTouchpad", None, None, None, 0x1, ctypes.byref(out))
+    else:
+        ok = _crypt32.CryptUnprotectData(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out))
+    if not ok:
+        raise OSError(ctypes.get_last_error(), "DPAPI failed")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        kernel32.LocalFree(out.pbData)
+
+
+def dpapi_protect(data):
+    return _dpapi(data, True)
+
+
+def dpapi_unprotect(data):
+    return _dpapi(data, False)
+
+
 def open_folder(path):
     os.startfile(path)
 
