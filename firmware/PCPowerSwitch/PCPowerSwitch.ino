@@ -59,7 +59,7 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.3.0";
+static const char* FW_VERSION = "2.3.1";
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
@@ -70,7 +70,8 @@ constexpr uint32_t FORCE_MS       = 6000;  // 길게 누름 = 강제 종료
 constexpr uint32_t POLL_MS        = 1500;  // 텔레그램 확인 주기 (주인 있음)
 constexpr uint32_t POLL_IDLE_MS   = 5000;  // 주인 없을 때
 constexpr uint32_t ON_CHECK_MS    = 40000;
-constexpr uint32_t OFF_CHECK_MS   = 90000;
+constexpr uint32_t OFF_CHECK_MS   = 90000;             // 끄기 결과 최대 대기 (느린 종료·업데이트 대비)
+constexpr uint32_t OFF_SETTLE_MS  = 10000;             // 꺼진 상태가 이만큼 이어지면 기다리지 않고 바로 알림
 constexpr uint32_t FORCE_CHECK_MS = 10000;
 constexpr uint32_t CONFIRM_TTL_MS = 60000; // 확인 버튼 유효 시간
 constexpr uint32_t PAIR_TTL_MS    = 10UL * 60 * 1000;
@@ -154,7 +155,7 @@ int pairFails = 0;
 // 폰 터치패드: PC 프로그램이 알려 준 주소 (RAM에만, 저장 안 함)
 struct Agent { String ip, token; uint16_t port = 0; uint32_t at = 0; } agent;
 
-struct Pending { bool active; uint32_t due; bool expectOn; } pending = {false, 0, false};
+struct Pending { bool active; uint32_t due; bool expectOn; uint32_t offSince; } pending = {false, 0, false, 0};
 struct Confirm { bool active; long long msgId; uint32_t until; char action; } confirmState = {false, 0, 0, 0};
 
 bool wifiWasConnected = false;
@@ -444,6 +445,18 @@ void schedule(uint32_t ms, bool expectOn) {
   pending.active = true;
   pending.due = millis() + ms;
   pending.expectOn = expectOn;
+  pending.offSince = 0;
+}
+
+// 끄기·강제 종료: 2초마다 확인해서, 꺼진 상태가 OFF_SETTLE_MS 동안 이어지면 바로 결과를 알림.
+// 끝까지 안 꺼지면 원래대로 OFF_CHECK_MS 뒤에 "아직 켜져 있어요".
+void checkEarlyOff() {
+  static uint32_t lastSample = 0;
+  if (millis() - lastSample < 2000) return;
+  lastSample = millis();
+  if (pcIsOn()) { pending.offSince = 0; return; }
+  if (!pending.offSince) pending.offSince = millis();
+  else if (millis() - pending.offSince >= OFF_SETTLE_MS) reportPending();
 }
 
 void reportPending() {
@@ -875,8 +888,8 @@ void handleCallback(JsonObject cq) {
     pressButton(PRESS_MS);
     schedule(OFF_CHECK_MS, false);
     tgAnswerCallback(id, L("종료 신호를 보냈어요", "Shutdown signal sent"));
-    tgEditText(msgId, L("종료 신호를 보냈어요. 90초 뒤에 꺼졌는지 알려 드릴게요.",
-                        "Shutdown signal sent. I'll confirm in 90 seconds."));
+    tgEditText(msgId, L("종료 신호를 보냈어요. 꺼지면 바로 알려 드릴게요 (최대 90초).",
+                        "Shutdown signal sent. I'll let you know as soon as it's off (up to 90 seconds)."));
   } else if (data == "force" && action == 'f') {
     if (!pcIsOn()) {
       tgAnswerCallback(id, L("이미 꺼져 있어요", "Already off"));
@@ -1288,7 +1301,10 @@ void loop() {
 
   checkStuck();
   if (pairCode.length() && !alive(pairUntil)) endPairing(true);
-  if (pending.active && !alive(pending.due)) reportPending();
+  if (pending.active) {
+    if (!alive(pending.due)) reportPending();
+    else if (!pending.expectOn) checkEarlyOff();
+  }
 
   bool tgReady = cfg.token.length() && !tgBlocked && WiFi.isConnected() && bootEpoch && !alive(tgBackoffUntil);
   led(WiFi.isConnected() && tgLastCode == 200);

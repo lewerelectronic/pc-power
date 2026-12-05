@@ -71,6 +71,8 @@ label.switch{display:flex;align-items:center;gap:10px;cursor:pointer;flex-wrap:w
 .manual th{background:var(--bg);font-weight:600}
 .manual .note{background:var(--warn-weak);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px}
 .manual code{font-family:var(--mono);font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.manual figure.wiring{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text)}
+.manual figure.wiring svg{display:block;width:100%;height:auto}
 .toc{columns:2;font-size:14px;margin:8px 0 0;padding-left:18px}
 @media (max-width:560px){.toc{columns:1}}
 footer{color:var(--muted);font-size:12.5px;margin-top:36px;text-align:center}
@@ -106,6 +108,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   <nav class="tabs" role="tablist">
     <button id="tabSettings" class="active" role="tab" aria-selected="true" data-i18n="tabSettings">설정</button>
     <button id="tabManual" role="tab" aria-selected="false" data-i18n="tabManual">사용 설명서</button>
+    <button id="tabBuild" role="tab" aria-selected="false" data-i18n="tabBuild">제작 매뉴얼</button>
   </nav>
 
   <!-- ===================== 설정 ===================== -->
@@ -256,7 +259,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h2 id="m-parts">2. 준비물</h2>
     <table>
       <tr><th>항목</th><th>설명</th></tr>
-      <tr><td>본체 모듈</td><td>ESP32-C3 보드 + 옵토커플러(PC817) + 330Ω 저항 + 10kΩ 저항(GPIO4–GND, 보드가 켜지는 순간 버튼이 눌리는 것 방지). 직접 만들 땐 ESP32-C3 SuperMini 또는 XIAO ESP32C3를 써요.</td></tr>
+      <tr><td>본체 모듈</td><td>ESP32-C3 보드 + 옵토커플러(PC817) + 330Ω 저항 + 10kΩ 저항(GPIO4–GND, 보드가 켜지는 순간 버튼이 눌리는 것 방지). 직접 만들 땐 ESP32-C3 SuperMini 또는 XIAO ESP32C3를 쓰고, 만드는 법은 <a href="#build">제작 매뉴얼</a> 탭에 있어요.</td></tr>
       <tr><td>전원 스위치 분배 케이블</td><td>메인보드 전원 버튼 핀 2개를 케이스 버튼과 모듈이 같이 쓰게 나눠 주는 2핀 Y 케이블</td></tr>
       <tr><td>USB 케이블</td><td>데이터 전송이 되는 USB-C 케이블 (충전 전용 케이블은 설정이 안 돼요)</td></tr>
       <tr><td>텔레그램</td><td>휴대폰에 텔레그램 앱과 계정</td></tr>
@@ -308,7 +311,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <table>
       <tr><th>버튼</th><th>하는 일</th></tr>
       <tr><td>🟢 켜기</td><td>전원 버튼을 0.5초 눌러요. 이미 켜져 있으면 누르지 않아요. 40초 뒤 켜졌는지 알려 줘요.</td></tr>
-      <tr><td>⚪ 끄기</td><td>"PC를 끌까요?" 확인 버튼이 떠요. <b>끄기</b>를 누르면 윈도우 정상 종료가 시작되고 90초 뒤 결과를 알려 줘요.</td></tr>
+      <tr><td>⚪ 끄기</td><td>"PC를 끌까요?" 확인 버튼이 떠요. <b>끄기</b>를 누르면 윈도우 정상 종료가 시작되고, 꺼지면 바로(꺼진 뒤 10초쯤, 최대 90초) 알려 줘요.</td></tr>
       <tr><td>📊 상태</td><td>PC 켜짐/꺼짐, 와이파이 신호, 모듈 가동 시간, 펌웨어 버전을 보여 줘요.</td></tr>
       <tr><td>⛔ 강제 종료</td><td>PC가 멈췄을 때만 써요. 확인 후 전원 버튼을 6초 눌러 강제로 꺼요. 저장 안 한 작업은 사라져요.</td></tr>
       <tr><td>🖱️ 마우스</td><td>폰을 PC 터치패드로 쓰는 링크를 보내 줘요. PC 프로그램이 필요해요 (9장).</td></tr>
@@ -316,7 +319,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>버튼 대신 <code>/on</code> <code>/off</code> <code>/status</code> <code>/force</code> <code>/mouse</code> <code>/help</code>를 보내도 돼요.</li>
       <li>확인 버튼은 1분 동안만 유효해요. 시간이 지나면 다시 눌러 주세요.</li>
-      <li>켜기·끄기를 누른 뒤 결과를 알려 주기 전(켜기 40초, 끄기 90초)에는 같은 명령을 다시 보내도 실행하지 않아요. 연타 때문에 부팅 중에 다시 꺼지는 걸 막기 위해서예요. ⛔ 강제 종료는 언제든 돼요.</li>
+      <li>켜기·끄기를 누른 뒤 결과를 알려 주기 전(켜기 40초, 끄기는 꺼진 게 확인될 때까지 최대 90초)에는 같은 명령을 다시 보내도 실행하지 않아요. 연타 때문에 부팅 중에 다시 꺼지는 걸 막기 위해서예요. ⛔ 강제 종료는 언제든 돼요.</li>
       <li>와이파이나 텔레그램이 30분 넘게 안 되면 모듈이 스스로 재시작해요. 다시 연결되면 그 이유가 담긴 "보드가 다시 켜졌어요" 알림이 와요.</li>
       <li>모듈이 꺼져 있던 동안 보낸 명령이나 2분 넘게 지난 명령은 실행하지 않고 한 번에 알려 줘요. 정전 뒤에 엉뚱하게 켜지거나 꺼지는 걸 막기 위해서예요.</li>
       <li>정전 등으로 모듈이 다시 켜지면 "보드가 다시 켜졌어요" 알림이 와요.</li>
@@ -334,6 +337,18 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>Jump Desktop, 크롬 원격 데스크톱 같은 프로그램을 PC에 설치하고 <b>윈도우 시작 시 자동 실행</b>되게 해 두세요.</li>
       <li>밖에서: 🟢 켜기 → "켜진 걸 확인했어요" 알림 → 1~2분 뒤 원격 접속.</li>
       <li>작업이 끝나면 원격 접속 안에서 종료하거나 텔레그램 ⚪ 끄기를 써요.</li>
+    </ul>
+    <h3>8-1. 노트북 없이: 폰 + 모니터 + 키보드·마우스</h3>
+    <p>폰에 모니터와 블루투스 키보드·마우스를 연결하면, 노트북 없이도 집 PC를 데스크톱처럼 쓸 수 있어요. 와이파이가 아니라 5G(모바일 데이터)로도 돼요.</p>
+    <ol>
+      <li><b>폰 → 모니터</b>: USB-C 케이블이나 USB-C→HDMI 어댑터로 폰을 모니터에 연결해요. 화면 출력이 되는 폰이어야 해요 (USB-C 아이폰, DeX 되는 갤럭시 등).</li>
+      <li><b>키보드·마우스</b>: 블루투스로 폰에 연결해요. 아이폰은 마우스를 쓰려면 설정 → 손쉬운 사용 → 터치 → AssistiveTouch를 켜야 할 수 있어요.</li>
+      <li><b>켜기</b>: 텔레그램 🟢 켜기 → "켜진 걸 확인했어요"가 오면 1~2분 뒤 접속해요.</li>
+      <li><b>접속</b>: Jump Desktop 같은 원격 앱으로 접속해요. Jump Desktop은 연결한 모니터를 폰 화면 복제가 아니라 따로 된 모니터처럼 써서, PC 화면이 모니터에 꽉 차게 나와요.</li>
+      <li><b>끝나면</b>: 텔레그램 ⚪ 끄기.</li>
+    </ol>
+    <ul>
+      <li>모바일 데이터로 쓰면 동영상을 보는 것만큼 데이터를 쓸 수 있어요. 요금제를 확인하고, 아끼려면 원격 앱에서 화질이나 해상도를 낮춰요.</li>
     </ul>
 
     <h2 id="m-touch">9. 폰 터치패드 (PC 마우스)</h2>
@@ -462,7 +477,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h2 id="e-parts">2. What you need</h2>
     <table>
       <tr><th>Item</th><th>Details</th></tr>
-      <tr><td>Module</td><td>ESP32-C3 board + optocoupler (PC817) + 330 Ω resistor + 10 kΩ resistor (GPIO4 to GND, keeps the button from being pressed while the board boots). For a DIY build, use an ESP32-C3 SuperMini or XIAO ESP32C3.</td></tr>
+      <tr><td>Module</td><td>ESP32-C3 board + optocoupler (PC817) + 330 Ω resistor + 10 kΩ resistor (GPIO4 to GND, keeps the button from being pressed while the board boots). For a DIY build, use an ESP32-C3 SuperMini or XIAO ESP32C3; see the <a href="#build">Build guide</a> tab for how to make it.</td></tr>
       <tr><td>Power switch splitter</td><td>A 2-pin Y cable so the case button and the module share the motherboard power-button pins</td></tr>
       <tr><td>USB cable</td><td>A USB-C cable that carries data (charge-only cables can't be used for setup)</td></tr>
       <tr><td>Telegram</td><td>The Telegram app and an account on your phone</td></tr>
@@ -514,7 +529,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <table>
       <tr><th>Button</th><th>What it does</th></tr>
       <tr><td>🟢 Power on</td><td>Presses the power button for 0.5 s. Does nothing if the PC is already on. Confirms after 40 s.</td></tr>
-      <tr><td>⚪ Shut down</td><td>Asks "Shut down the PC?". Tap <b>Shut down</b> to start a normal Windows shutdown; it confirms after 90 s.</td></tr>
+      <tr><td>⚪ Shut down</td><td>Asks "Shut down the PC?". Tap <b>Shut down</b> to start a normal Windows shutdown; it confirms as soon as the PC is off (about 10 s after, up to 90 s).</td></tr>
       <tr><td>📊 Status</td><td>Shows PC on/off, Wi-Fi signal, module uptime and firmware version.</td></tr>
       <tr><td>⛔ Force off</td><td>Only for a frozen PC. After you confirm, it holds the power button for 6 s. Unsaved work is lost.</td></tr>
       <tr><td>🖱️ Mouse</td><td>Sends a link that turns your phone into a touchpad for the PC. Needs the PC app (chapter 9).</td></tr>
@@ -522,7 +537,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>You can also send <code>/on</code> <code>/off</code> <code>/status</code> <code>/force</code> <code>/mouse</code> <code>/help</code>.</li>
       <li>Confirmation buttons are valid for 1 minute. After that, tap again.</li>
-      <li>After Power on or Shut down, the same command is not run again until the result arrives (40 s for power on, 90 s for shut down). This stops a double tap from turning the PC off mid-boot. ⛔ Force off always works.</li>
+      <li>After Power on or Shut down, the same command is not run again until the result arrives (40 s for power on; for shut down, until it's confirmed off, up to 90 s). This stops a double tap from turning the PC off mid-boot. ⛔ Force off always works.</li>
       <li>If Wi-Fi or Telegram is unreachable for over 30 minutes, the module restarts itself. Once it reconnects, a "The module restarted" message tells you why.</li>
       <li>Commands sent while the module was off, or older than 2 minutes, are not run; you get one notice about them. This prevents surprise power changes after an outage.</li>
       <li>If the module restarts (e.g. after a power cut), you get a "The module restarted" message.</li>
@@ -540,6 +555,18 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>Install Jump Desktop, Chrome Remote Desktop or similar on the PC and set it to <b>start with Windows</b>.</li>
       <li>When you're out: 🟢 Power on → "Confirmed: the PC is on" → connect remotely 1–2 minutes later.</li>
       <li>When you're done, shut down from the remote session or use ⚪ Shut down in Telegram.</li>
+    </ul>
+    <h3>8-1. No laptop needed: phone + monitor + keyboard and mouse</h3>
+    <p>Hook your phone up to a monitor and a Bluetooth keyboard and mouse, and you can use your home PC like a desktop without a laptop. It works over 5G (mobile data) as well as Wi-Fi.</p>
+    <ol>
+      <li><b>Phone → monitor</b>: connect the phone to the monitor with a USB-C cable or a USB-C to HDMI adapter. The phone must support video out (USB-C iPhones, Galaxy phones with DeX, etc.).</li>
+      <li><b>Keyboard and mouse</b>: pair them with the phone over Bluetooth. On an iPhone you may need to turn on Settings → Accessibility → Touch → AssistiveTouch to use a mouse.</li>
+      <li><b>Power on</b>: 🟢 Power on in Telegram → when "Confirmed: the PC is on" arrives, connect 1–2 minutes later.</li>
+      <li><b>Connect</b>: use a remote desktop app such as Jump Desktop. Jump Desktop uses the attached monitor as a separate display rather than mirroring the phone, so the PC's screen fills the monitor.</li>
+      <li><b>When you're done</b>: ⚪ Shut down in Telegram.</li>
+    </ol>
+    <ul>
+      <li>Over mobile data it can use about as much data as streaming video. Check your plan, and lower the quality or resolution in the remote app to save data.</li>
     </ul>
 
     <h2 id="e-touch">9. Phone touchpad (PC mouse)</h2>
@@ -640,7 +667,251 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   </article>
   </section>
 
-  <footer><span data-i18n="footer">PC 원격 전원 설정 페이지</span> · <span id="pageVer">v2.3.0</span></footer>
+  <!-- ===================== 제작 매뉴얼 / Build guide ===================== -->
+  <section id="viewBuild" class="manual hidden">
+  <article id="buildKo" lang="ko">
+    <p class="hint">모듈을 직접 납땜해서 만드는 방법이에요 (만능기판 없이, 펌웨어 v2.3 기준). 다 만들고 나면 <a href="#m-install">사용 설명서 3장(설치하기)</a>부터 이어서 하면 돼요.</p>
+    <ol class="toc">
+      <li><a href="#bk-parts">부품과 공구</a></li>
+      <li><a href="#bk-circuit">회로와 핀 위치</a></li>
+      <li><a href="#bk-make">만들기</a></li>
+      <li><a href="#bk-test">덮기 전 점검</a></li>
+      <li><a href="#bk-finish">마무리</a></li>
+      <li><a href="#bk-trouble">안 될 때</a></li>
+    </ol>
+
+    <h2 id="bk-parts">1. 부품과 공구</h2>
+    <table>
+      <tr><th>부품</th><th>설명</th></tr>
+      <tr><td>ESP32-C3 보드</td><td>XIAO ESP32C3(안테나 포함) 또는 ESP32-C3 SuperMini. 펌웨어는 같아요.</td></tr>
+      <tr><td>포토커플러</td><td>PC817 (4핀 DIP) 1개</td></tr>
+      <tr><td>저항</td><td>330Ω 1개 (띠: 주황-주황-검정-검정-갈색), 10kΩ 1개 (띠: 갈색-검정-검정-빨강-갈색). 1/4W면 돼요. 헷갈리면 멀티미터 저항 모드로 확인해요.</td></tr>
+      <tr><td>전선</td><td>보드 ↔ PC817 연결용 짧은 전선 2가닥, PWR_SW 쪽은 듀폰 점퍼선(암) 2가닥을 반 잘라 커넥터 쪽을 써요.</td></tr>
+      <tr><td>Y 분배 케이블</td><td>2핀. 메인보드 PWR_SW를 케이스 버튼과 모듈이 같이 쓰게 나눠 줘요.</td></tr>
+      <tr><td>절연</td><td>글루건 또는 절연테이프 (수축튜브가 있으면 더 좋아요)</td></tr>
+      <tr><td>공구</td><td>인두, 납, 니퍼, 멀티미터. 집게나 헬핑핸드가 있으면 훨씬 편해요.</td></tr>
+    </table>
+
+    <h2 id="bk-circuit">2. 회로와 핀 위치</h2>
+    <figure class="wiring">
+      <svg viewBox="0 0 680 280" role="img" aria-label="배선도: GPIO4에서 330옴을 거쳐 PC817 1번, PC817 1번과 2번 사이 10킬로옴, GND는 2번, 4번과 3번은 PWR_SW 플러스와 마이너스">
+        <rect x="20" y="40" width="170" height="200" rx="12" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <text x="105" y="78" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">ESP32-C3 보드</text>
+        <text x="105" y="98" text-anchor="middle" font-size="12" style="fill:var(--muted)">XIAO / SuperMini</text>
+        <text x="178" y="145" text-anchor="end" font-size="14" font-weight="700" style="fill:var(--accent)">GPIO4</text>
+        <text x="178" y="163" text-anchor="end" font-size="12" style="fill:var(--muted)">XIAO는 D2</text>
+        <text x="178" y="215" text-anchor="end" font-size="14" font-weight="700" fill="currentColor">GND</text>
+        <circle cx="190" cy="140" r="4" style="fill:var(--accent)"/>
+        <circle cx="190" cy="210" r="4" fill="currentColor"/>
+        <line x1="190" y1="140" x2="280" y2="140" stroke-width="2" style="stroke:var(--accent)"/>
+        <rect x="280" y="132" width="60" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <text x="310" y="124" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">330Ω</text>
+        <line x1="340" y1="140" x2="440" y2="140" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="400" cy="140" r="3.5" fill="currentColor"/>
+        <line x1="400" y1="140" x2="400" y2="158" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="392" y="158" width="16" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="400" y1="194" x2="400" y2="210" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="400" cy="210" r="3.5" fill="currentColor"/>
+        <text x="386" y="181" text-anchor="end" font-size="13" font-weight="700" fill="currentColor">10kΩ</text>
+        <line x1="190" y1="210" x2="440" y2="210" stroke-width="2" style="stroke:var(--muted)"/>
+        <rect x="440" y="112" width="80" height="126" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="456" cy="126" r="4" fill="currentColor"/>
+        <text x="452" y="145" font-size="13" fill="currentColor">1</text>
+        <text x="452" y="215" font-size="13" fill="currentColor">2</text>
+        <text x="508" y="145" text-anchor="end" font-size="13" fill="currentColor">4</text>
+        <text x="508" y="215" text-anchor="end" font-size="13" fill="currentColor">3</text>
+        <text x="480" y="260" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">PC817</text>
+        <line x1="520" y1="140" x2="586" y2="140" stroke="currentColor" stroke-width="2"/>
+        <line x1="520" y1="210" x2="586" y2="210" stroke="currentColor" stroke-width="2"/>
+        <text x="592" y="145" font-size="13" font-weight="700" fill="currentColor">PWR_SW +</text>
+        <text x="592" y="215" font-size="13" font-weight="700" fill="currentColor">PWR_SW −</text>
+        <text x="592" y="236" font-size="12" style="fill:var(--muted)">→ Y케이블</text>
+      </svg>
+    </figure>
+    <ul>
+      <li><b>330Ω</b>은 GPIO4와 PC817 1번 사이에 직렬로 들어가요.</li>
+      <li><b>10kΩ</b>은 PC817 1번–2번 사이에 걸쳐요. 보드가 켜지는 순간 버튼이 저절로 눌리는 걸 막아 줘요. 보드 쪽(GPIO4–GND)에 달아도 똑같이 동작하지만, PC817 다리에 붙이는 게 납땜하기 쉬워요. <b>3·4번(출력) 쪽에는 걸면 안 돼요.</b></li>
+      <li>저항은 방향이 없어요. 방향이 있는 건 PC817뿐이에요.</li>
+    </ul>
+    <table>
+      <tr><th>신호</th><th>XIAO ESP32C3</th><th>SuperMini</th></tr>
+      <tr><td>GPIO4</td><td><b>D2</b></td><td>보드에 인쇄된 <b>4</b></td></tr>
+      <tr><td>GND</td><td><b>GND</b></td><td><b>G</b> 또는 GND</td></tr>
+    </table>
+    <ul>
+      <li><b>XIAO 핀 찾기</b>: 뒷면에 핀 이름(D2, GND)이 인쇄돼 있어서 그걸 보는 게 제일 확실해요. 앞면(칩 있는 면)을 위로, USB를 위쪽으로 두면 D2는 왼쪽 줄 위에서 3번째, GND는 오른쪽 줄 위에서 2번째예요. 뒷면에서 세면 좌우가 뒤집혀요.</li>
+      <li><b>PC817 핀</b>: 몸통의 점(또는 홈) 옆이 1번이고, 위에서 볼 때 반시계 방향으로 1·2·3·4예요. 1번 바로 옆이 2번, 1번 맞은편이 4번이에요.</li>
+    </ul>
+
+    <h2 id="bk-make">3. 만들기</h2>
+    <p class="note">한 점에 부품 세 개를 붙일 땐, 납을 대기 전에 먼저 서로 꽉 감아서 손을 놔도 안 떨어지게 고정해요. 선 끝과 저항 다리에 납을 살짝 먼저 묻혀 두면(예비 납) 훨씬 잘 붙어요.</p>
+    <ol>
+      <li><b>PC817 확인</b>: 멀티미터 다이오드 모드로 빨간 리드 1번, 검정 리드 2번에 대서 1.0~1.2V가 나오면 정상이에요.</li>
+      <li><b>10kΩ</b>: 다리를 U자로 구부려 PC817 1번·2번 다리에 몸통에서 2~3mm 떨어진 곳에 감고 납땜해요. 1번·2번 다리를 살짝 벌려 두면 납이 서로 안 붙어요.</li>
+      <li><b>330Ω</b>: 한쪽 다리를 1번 다리에 같이 감고 납땜해요.</li>
+      <li><b>열 조심</b>: PC817은 260°C에서 10초까지 견뎌요. 다리를 몸통 쪽에서 집게로 잡고(집게가 열을 빼 줘요), 한 번에 3초 안쪽으로 대요. 안 붙으면 식혔다가 다시 해요.</li>
+      <li><b>보드 쪽</b>: 전선 2가닥을 GPIO4(XIAO D2)와 GND 구멍에 헤더 핀 없이 바로 꽂아 납땜해요. 납이 옆 패드로 번지지 않게 조금만 써요. XIAO는 D2 바로 옆에 배터리 − 패드가 있어서 특히 조심해요.</li>
+      <li><b>선 잇기</b>: GPIO4 선은 330Ω의 남은 다리에, GND 선은 PC817 2번에 이어요. 수축튜브를 쓸 거면 납땜 <b>전에</b> 선에 먼저 끼워 둬요.</li>
+      <li><b>출력</b>: 듀폰 점퍼선 반쪽 2개를 4번과 3번에 납땜해요. 커넥터에 매직으로 <b>+</b>(4번 쪽)를 표시해 두면 나중에 안 헷갈려요.</li>
+      <li><b>안테나</b>: XIAO는 같이 온 안테나를 금색 단자에 딸깍 끼워요. 없으면 와이파이가 거의 안 잡혀요.</li>
+    </ol>
+
+    <h2 id="bk-test">4. 덮기 전 점검</h2>
+    <p>절연하기 전에 멀티미터로 확인해요. 여기서 걸러 두면 PC 안에 넣고 나서 고생할 일이 없어요.</p>
+    <ol>
+      <li><b>쇼트 확인</b> (통전·삑 모드, USB 뽑은 상태): GND–5V(VUSB), GND–3V3에서 삑 소리가 나면 안 돼요. 나면 납이 옆 패드에 붙은 거예요.</li>
+      <li><b>저항 확인</b>: GPIO4–GND가 10kΩ 근처면 정상이에요. 0Ω에 가까우면 GPIO4가 GND 쪽 패드와 붙은 거예요.</li>
+      <li><b>펌웨어 설치·설정</b>: <a href="#m-setup">사용 설명서 5장</a>대로 해요. 목록에 보드가 안 뜨면 B 버튼을 누른 채 R을 눌렀다 떼고, 그다음 B를 떼요.</li>
+      <li><b>동작 시험</b>: 모듈 출력을 Y케이블에 <b>꽂지 않은 상태</b>로, 텔레그램 ⛔ 강제 종료를 누르면 6초 동안 신호가 나와요. 그동안 재요.
+        <table>
+          <tr><th>재는 곳 (모드)</th><th>정상</th><th>아니면</th></tr>
+          <tr><td>GPIO4 선 ↔ GND (직류 전압)</td><td>약 3.3V</td><td>0V → 보드 쪽 납땜·패드 문제</td></tr>
+          <tr><td>PC817 1번 ↔ 2번 (직류 전압)</td><td>약 1.1V</td><td>0.1~0.3V → 330Ω·10kΩ 자리가 바뀜 / 2V 이상 → PC817 손상</td></tr>
+          <tr><td>4번(빨강) ↔ 3번(검정) (다이오드)</td><td>숫자가 뜸</td><td>계속 OL → 출력 쪽 납땜이나 PC817 문제</td></tr>
+        </table>
+      </li>
+    </ol>
+
+    <h2 id="bk-finish">5. 마무리</h2>
+    <ul>
+      <li>PC817 덩어리와 보드에 선 붙은 자리를 <b>글루건</b>으로 덮거나 절연테이프로 감아요. 절연도 되고 선이 흔들려서 끊어지는 것도 막아 줘요.</li>
+      <li><b>3번과 4번 다리는 절대 서로 닿으면 안 돼요.</b> 닿으면 전원 버튼을 계속 누르고 있는 상태가 돼요.</li>
+      <li>부품 살 때 들어 있는 <b>검정 스펀지는 전기가 통하는 정전기 방지용</b>이에요. 절연용으로 쓰거나 그 위에 올려놓고 시험하면 안 돼요.</li>
+      <li>그다음 <a href="#m-install">사용 설명서 3장(설치하기)</a>으로 PC에 연결해요.</li>
+    </ul>
+
+    <h2 id="bk-trouble">6. 안 될 때</h2>
+    <table>
+      <tr><th>증상</th><th>확인할 것</th></tr>
+      <tr><td>펌웨어 설치 목록에 보드가 안 떠요</td><td>데이터용 USB 케이블인지 확인해요. B 버튼을 누른 채 R을 눌렀다 떼고, B를 뗀 다음 다시 설치해요. 다른 보드용 드라이버(CP2102, CH340)는 필요 없어요.</td></tr>
+      <tr><td>봇은 되는데 켜기·끄기가 안 돼요</td><td>⛔ 강제 종료(6초)에도 안 꺼지면 신호가 PWR_SW까지 못 가는 거예요. ① Y케이블에서 모듈 커넥터만 180° 돌려 꽂기(극성) ② <a href="#bk-test">4장 동작 시험</a>으로 어디서 끊기는지 찾기 ③ 해당 납땜에 인두를 다시 대서 납을 한 번 녹여 주기. 케이스 버튼은 방향이 없어서 잘 돼도, 모듈 출력은 4번(+) → 3번(−) 한 방향만 돼요.</td></tr>
+      <tr><td>PC가 혼자 꺼지거나 안 켜져요</td><td>3번·4번 다리나 선이 서로 닿아 있는지 확인해요.</td></tr>
+      <tr><td>와이파이가 약해요</td><td>XIAO는 안테나를 끼우고 케이스 밖으로 빼요. SuperMini는 설정 탭 고급 설정의 "와이파이 출력 낮추기"를 켜 봐요.</td></tr>
+    </table>
+  </article>
+  <article id="buildEn" lang="en" class="hidden">
+    <p class="hint">How to hand-solder the module yourself (no perfboard, firmware v2.3). When you're done, continue with <a href="#e-install">chapter 3 of the user guide (Installation)</a>.</p>
+    <ol class="toc">
+      <li><a href="#be-parts">Parts and tools</a></li>
+      <li><a href="#be-circuit">Circuit and pin locations</a></li>
+      <li><a href="#be-make">Building it</a></li>
+      <li><a href="#be-test">Checks before insulating</a></li>
+      <li><a href="#be-finish">Finishing</a></li>
+      <li><a href="#be-trouble">Troubleshooting</a></li>
+    </ol>
+
+    <h2 id="be-parts">1. Parts and tools</h2>
+    <table>
+      <tr><th>Part</th><th>Notes</th></tr>
+      <tr><td>ESP32-C3 board</td><td>XIAO ESP32C3 (with antenna) or ESP32-C3 SuperMini. Same firmware for both.</td></tr>
+      <tr><td>Optocoupler</td><td>One PC817 (4-pin DIP)</td></tr>
+      <tr><td>Resistors</td><td>One 330 Ω (bands: orange-orange-black-black-brown) and one 10 kΩ (bands: brown-black-black-red-brown). 1/4 W is fine. If unsure, check with a multimeter.</td></tr>
+      <tr><td>Wire</td><td>Two short wires from the board to the PC817. For the PWR_SW side, cut two female Dupont jumper wires in half and use the connector ends.</td></tr>
+      <tr><td>Y-splitter cable</td><td>2-pin. Lets the case button and the module share the motherboard's PWR_SW header.</td></tr>
+      <tr><td>Insulation</td><td>Hot glue or electrical tape (heat-shrink tubing is even better)</td></tr>
+      <tr><td>Tools</td><td>Soldering iron, solder, cutters, multimeter. Clips or helping hands make it much easier.</td></tr>
+    </table>
+
+    <h2 id="be-circuit">2. Circuit and pin locations</h2>
+    <figure class="wiring">
+      <svg viewBox="0 0 680 280" role="img" aria-label="Wiring: GPIO4 through 330 ohm to PC817 pin 1, 10 kilohm between pins 1 and 2, GND to pin 2, pins 4 and 3 to PWR_SW plus and minus">
+        <rect x="20" y="40" width="170" height="200" rx="12" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <text x="105" y="78" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">ESP32-C3 board</text>
+        <text x="105" y="98" text-anchor="middle" font-size="12" style="fill:var(--muted)">XIAO / SuperMini</text>
+        <text x="178" y="145" text-anchor="end" font-size="14" font-weight="700" style="fill:var(--accent)">GPIO4</text>
+        <text x="178" y="163" text-anchor="end" font-size="12" style="fill:var(--muted)">XIAO: D2</text>
+        <text x="178" y="215" text-anchor="end" font-size="14" font-weight="700" fill="currentColor">GND</text>
+        <circle cx="190" cy="140" r="4" style="fill:var(--accent)"/>
+        <circle cx="190" cy="210" r="4" fill="currentColor"/>
+        <line x1="190" y1="140" x2="280" y2="140" stroke-width="2" style="stroke:var(--accent)"/>
+        <rect x="280" y="132" width="60" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <text x="310" y="124" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">330Ω</text>
+        <line x1="340" y1="140" x2="440" y2="140" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="400" cy="140" r="3.5" fill="currentColor"/>
+        <line x1="400" y1="140" x2="400" y2="158" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="392" y="158" width="16" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="400" y1="194" x2="400" y2="210" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="400" cy="210" r="3.5" fill="currentColor"/>
+        <text x="386" y="181" text-anchor="end" font-size="13" font-weight="700" fill="currentColor">10kΩ</text>
+        <line x1="190" y1="210" x2="440" y2="210" stroke-width="2" style="stroke:var(--muted)"/>
+        <rect x="440" y="112" width="80" height="126" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="456" cy="126" r="4" fill="currentColor"/>
+        <text x="452" y="145" font-size="13" fill="currentColor">1</text>
+        <text x="452" y="215" font-size="13" fill="currentColor">2</text>
+        <text x="508" y="145" text-anchor="end" font-size="13" fill="currentColor">4</text>
+        <text x="508" y="215" text-anchor="end" font-size="13" fill="currentColor">3</text>
+        <text x="480" y="260" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">PC817</text>
+        <line x1="520" y1="140" x2="586" y2="140" stroke="currentColor" stroke-width="2"/>
+        <line x1="520" y1="210" x2="586" y2="210" stroke="currentColor" stroke-width="2"/>
+        <text x="592" y="145" font-size="13" font-weight="700" fill="currentColor">PWR_SW +</text>
+        <text x="592" y="215" font-size="13" font-weight="700" fill="currentColor">PWR_SW −</text>
+        <text x="592" y="236" font-size="12" style="fill:var(--muted)">→ Y-cable</text>
+      </svg>
+    </figure>
+    <ul>
+      <li>The <b>330 Ω</b> goes in series between GPIO4 and PC817 pin 1.</li>
+      <li>The <b>10 kΩ</b> goes across PC817 pins 1 and 2. It keeps the button from being pressed while the board boots. It works the same at the board (GPIO4 to GND), but it's easier to solder on the PC817 legs. <b>Never put it across pins 3–4 (the output).</b></li>
+      <li>Resistors have no polarity. Only the PC817 has a direction.</li>
+    </ul>
+    <table>
+      <tr><th>Signal</th><th>XIAO ESP32C3</th><th>SuperMini</th></tr>
+      <tr><td>GPIO4</td><td><b>D2</b></td><td>the pin printed <b>4</b></td></tr>
+      <tr><td>GND</td><td><b>GND</b></td><td><b>G</b> or GND</td></tr>
+    </table>
+    <ul>
+      <li><b>Finding XIAO pins</b>: the pin names (D2, GND) are printed on the back, which is the surest way. With the front (chip side) up and USB at the top, D2 is the 3rd pin from the top on the left and GND is the 2nd from the top on the right. Counting from the back flips left and right.</li>
+      <li><b>PC817 pins</b>: pin 1 is next to the dot (or notch); seen from the top they go 1-2-3-4 counter-clockwise. Pin 2 is right next to pin 1, and pin 4 is across from pin 1.</li>
+    </ul>
+
+    <h2 id="be-make">3. Building it</h2>
+    <p class="note">When three parts meet at one point, twist them tightly together first so they hold without your hands, then solder. Tinning the wire end and resistor leg first makes it much easier.</p>
+    <ol>
+      <li><b>Check the PC817</b>: in diode mode, red lead on pin 1 and black on pin 2 should read 1.0–1.2 V.</li>
+      <li><b>10 kΩ</b>: bend it into a U and wrap the legs around PC817 pins 1 and 2, 2–3 mm from the body. Spread pins 1 and 2 slightly so the joints don't touch.</li>
+      <li><b>330 Ω</b>: wrap one leg around pin 1 together with the 10 kΩ and solder.</li>
+      <li><b>Mind the heat</b>: the PC817 is rated for 260 °C for 10 s. Hold the leg with a clip near the body (it draws heat away) and keep each touch under 3 s. If it doesn't take, let it cool and try again.</li>
+      <li><b>Board side</b>: solder the two wires straight into the GPIO4 (XIAO D2) and GND holes, without header pins. Use a little solder so it doesn't spread to the next pad. On the XIAO, the battery − pad sits right next to D2, so take extra care.</li>
+      <li><b>Join the wires</b>: GPIO4 wire to the free leg of the 330 Ω, GND wire to PC817 pin 2. If you use heat-shrink tubing, slide it onto the wire <b>before</b> soldering.</li>
+      <li><b>Output</b>: solder the two Dupont halves to pins 4 and 3. Mark <b>+</b> (pin 4 side) on the connector so you don't mix them up later.</li>
+      <li><b>Antenna</b>: on the XIAO, snap the included antenna onto the gold connector. Without it Wi-Fi barely works.</li>
+    </ol>
+
+    <h2 id="be-test">4. Checks before insulating</h2>
+    <p>Check with a multimeter before you insulate anything. Catching problems here saves a lot of trouble once it's inside the PC.</p>
+    <ol>
+      <li><b>Shorts</b> (continuity mode, USB unplugged): GND to 5V (VUSB) and GND to 3V3 must not beep. If they do, solder has bridged to the next pad.</li>
+      <li><b>Resistance</b>: GPIO4 to GND should read about 10 kΩ. Close to 0 Ω means GPIO4 is bridged to a ground pad.</li>
+      <li><b>Install firmware and set up</b>: follow <a href="#e-setup">chapter 5 of the user guide</a>. If the board doesn't appear in the list, hold B, tap R, then release B.</li>
+      <li><b>Function test</b>: with the module output <b>not plugged into the Y-cable</b>, tap ⛔ Force off in Telegram. The signal stays on for 6 seconds; measure during that time.
+        <table>
+          <tr><th>Where (mode)</th><th>Good</th><th>Otherwise</th></tr>
+          <tr><td>GPIO4 wire ↔ GND (DC volts)</td><td>about 3.3 V</td><td>0 V → board-side solder joint or pad</td></tr>
+          <tr><td>PC817 pin 1 ↔ pin 2 (DC volts)</td><td>about 1.1 V</td><td>0.1–0.3 V → 330 Ω and 10 kΩ swapped / over 2 V → PC817 damaged</td></tr>
+          <tr><td>Pin 4 (red) ↔ pin 3 (black) (diode)</td><td>shows a number</td><td>stays OL → output joint or PC817</td></tr>
+        </table>
+      </li>
+    </ol>
+
+    <h2 id="be-finish">5. Finishing</h2>
+    <ul>
+      <li>Cover the PC817 assembly and the wire joints on the board with <b>hot glue</b>, or wrap them in electrical tape. It insulates them and keeps the wires from breaking off.</li>
+      <li><b>Pins 3 and 4 must never touch.</b> If they do, it's like holding the power button down.</li>
+      <li>The <b>black foam</b> parts often ship in is <b>conductive (anti-static)</b>. Don't use it as insulation or test the module sitting on it.</li>
+      <li>Then connect it to the PC following <a href="#e-install">chapter 3 of the user guide</a>.</li>
+    </ul>
+
+    <h2 id="be-trouble">6. Troubleshooting</h2>
+    <table>
+      <tr><th>Symptom</th><th>What to check</th></tr>
+      <tr><td>The board doesn't show up in the firmware install list</td><td>Use a data USB cable. Hold B, tap R, release B, then install again. You don't need drivers for other boards (CP2102, CH340).</td></tr>
+      <tr><td>The bot works but power on/off doesn't</td><td>If even ⛔ Force off (6 s) doesn't turn the PC off, the signal isn't reaching PWR_SW. ① Turn only the module's connector around on the Y-cable (polarity) ② Use the <a href="#be-test">function test in chapter 4</a> to find where it stops ③ Reflow that joint with the iron. The case button works either way round, but the module output only conducts from pin 4 (+) to pin 3 (−).</td></tr>
+      <tr><td>The PC turns off by itself or won't turn on</td><td>Check whether pins 3 and 4 (or their wires) are touching.</td></tr>
+      <tr><td>Weak Wi-Fi</td><td>On the XIAO, attach the antenna and route it outside the case. On a SuperMini, try "Lower Wi-Fi transmit power" under Advanced in the Settings tab.</td></tr>
+    </table>
+  </article>
+  </section>
+
+  <footer><span data-i18n="footer">PC 원격 전원 설정 페이지</span> · <span id="pageVer">v2.3.1</span></footer>
 </div>
 
 <script src="vendor/qrcode.js"></script>
@@ -658,7 +929,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     connect: 'Connect', disconnect: 'Disconnect',
     fileBanner: 'You opened a file saved on this PC. This way <b>firmware install won\'t work</b> and other features may be blocked. Open the settings page from its <b>https address</b> (e.g. <code>https://lewerelectronic.github.io/pc-power/</code>).',
     unsupported: 'This browser can\'t use USB (Web Serial). Open this page in <b>Chrome</b> or <b>Edge</b> on a computer. (Phones, Safari and Firefox aren\'t supported.)',
-    tabSettings: 'Settings', tabManual: 'User guide',
+    tabSettings: 'Settings', tabManual: 'User guide', tabBuild: 'Build guide',
     statusTitle: 'Module status',
     kWifi: 'Wi-Fi', kBot: 'Telegram bot', kOwner: 'Registered user', kFw: 'Firmware',
     refresh: 'Refresh',
@@ -804,6 +1075,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('langEn').classList.toggle('on', l === 'en');
     $('manualKo').classList.toggle('hidden', l !== 'ko');
     $('manualEn').classList.toggle('hidden', l !== 'en');
+    $('buildKo').classList.toggle('hidden', l !== 'ko');
+    $('buildEn').classList.toggle('hidden', l !== 'en');
     $('showPassBtn').textContent = $('passInput').type === 'password' ? t('show') : t('hide');
     refreshTexts();
   }
@@ -811,18 +1084,28 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   $('langEn').onclick = () => applyLang('en');
 
   // ---------- 탭 ----------
+  const TABS = { settings: ['tabSettings', 'viewSettings'], manual: ['tabManual', 'viewManual'], build: ['tabBuild', 'viewBuild'] };
   function showTab(name) {
-    const manual = name === 'manual';
-    $('viewSettings').classList.toggle('hidden', manual);
-    $('viewManual').classList.toggle('hidden', !manual);
-    $('tabSettings').classList.toggle('active', !manual);
-    $('tabManual').classList.toggle('active', manual);
-    $('tabSettings').setAttribute('aria-selected', String(!manual));
-    $('tabManual').setAttribute('aria-selected', String(manual));
+    Object.entries(TABS).forEach(([k, [tab, view]]) => {
+      const on = k === name;
+      $(view).classList.toggle('hidden', !on);
+      $(tab).classList.toggle('active', on);
+      $(tab).setAttribute('aria-selected', String(on));
+    });
   }
   $('tabSettings').onclick = () => showTab('settings');
   $('tabManual').onclick = () => showTab('manual');
-  if (location.hash === '#manual' || /^#[me]-/.test(location.hash)) showTab('manual');
+  $('tabBuild').onclick = () => showTab('build');
+  function routeHash() {
+    const h = location.hash;
+    if (h === '#manual' || /^#[me]-/.test(h)) showTab('manual');
+    else if (h === '#build' || /^#b[ke]-/.test(h)) showTab('build');
+    else return;
+    const el = h.length > 1 && document.getElementById(h.slice(1));
+    if (el) setTimeout(() => el.scrollIntoView(), 0);
+  }
+  window.addEventListener('hashchange', routeHash);
+  routeHash();
 
   fetch('manifest.json').then((r) => r.json()).then((m) => { $('fwLatest').textContent = 'v' + m.version; }).catch(() => {});
 
