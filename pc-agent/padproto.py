@@ -22,8 +22,71 @@ MAX_RAW = 4 * MAX_TEXT + 64
 
 
 def _int(v, lim):
+    if isinstance(v, bool):
+        raise ValueError("bool")
     v = int(v)
     return max(-lim, min(lim, v))
+
+
+def normalize(m):
+    """입력 메시지(dict) 하나를 검사해서 깨끗한 dict로 (아니면 None).
+    서비스가 네트워크 프로세스한테서 받은 입력을 입력 도우미로 넘기기 전에 한 번 더 확인할 때 씀."""
+    if not isinstance(m, dict):
+        return None
+    t = m.get("t")
+    try:
+        if t == "m":
+            dx, dy = _int(m.get("x", 0), MAX_MOVE), _int(m.get("y", 0), MAX_MOVE)
+            return {"t": "m", "x": dx, "y": dy} if (dx or dy) else None
+        if t == "c":
+            return {"t": "c", "b": m["b"]} if m.get("b") in ("l", "r") else None
+        if t == "s":
+            dy = _int(m.get("y", 0), MAX_WHEEL)
+            return {"t": "s", "y": dy} if dy else None
+        if t == "k":
+            return {"t": "k", "k": m["k"]} if m.get("k") in KEYS else None
+        if t == "txt":
+            v = m.get("v")
+            return {"t": "txt", "v": v} if isinstance(v, str) and v and len(v) <= MAX_TEXT else None
+    except Exception:
+        return None
+    return None
+
+
+class MockInjector:
+    """윈도우가 아닐 때/테스트용: 입력 대신 기록 (path가 있으면 JSON 줄로 파일에도)."""
+
+    def __init__(self, path=None):
+        self.events = []
+        self.path = path
+        self._lock = threading.Lock()
+
+    def _rec(self, *e):
+        with self._lock:
+            self.events.append(e)
+            log.info("inject %s", e)
+            if self.path:
+                with open(self.path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+
+    def move(self, dx, dy): self._rec("move", dx, dy)
+    def click(self, b): self._rec("click", b)
+    def wheel(self, dy): self._rec("wheel", dy)
+    def key(self, k): self._rec("key", k)
+    def text(self, s): self._rec("text", s)
+
+
+class Forward:
+    """입력을 직접 넣지 않고 정리된 메시지로 넘김 (네트워크 프로세스 → 서비스 → 입력 도우미)."""
+
+    def __init__(self, emit):
+        self.emit = emit
+
+    def move(self, dx, dy): self.emit({"t": "m", "x": dx, "y": dy})
+    def click(self, b): self.emit({"t": "c", "b": b})
+    def wheel(self, dy): self.emit({"t": "s", "y": dy})
+    def key(self, k): self.emit({"t": "k", "k": k})
+    def text(self, s): self.emit({"t": "txt", "v": s})
 
 
 class Dispatcher:

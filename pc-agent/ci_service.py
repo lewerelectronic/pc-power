@@ -1,0 +1,127 @@
+"""빌드 확인용: 서비스 방식 설치 → 권한 분리 확인 → 실제 ntfy.sh로 가짜 폰 연결 → 제거.
+(Actions 윈도우 러너는 관리자 권한이라 UAC 없이 바로 됨)
+
+사용: python ci_service.py <dist\\PCRemoteTouchpad\\PCRemoteTouchpad.exe>
+"""
+import base64
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+
+import pywintypes
+import win32api
+import win32con
+import win32security
+
+import ctlpipe
+import store
+import winsvc
+
+EXE = os.path.abspath(sys.argv[1])
+SECRET = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
+fails = []
+
+
+def check(ok, what):
+    print(("OK   " if ok else "FAIL ") + what, flush=True)
+    if not ok:
+        fails.append(what)
+
+
+def tail(path, n=60):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()[-n:]
+        print(f"----- {path} (last {len(lines)}) -----")
+        print("".join(lines))
+    except OSError as e:
+        print("no log:", path, e)
+
+
+def procs():
+    """PCRemoteTouchpad.exe 프로세스: [(pid, 명령줄, 계정)]"""
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='PCRemoteTouchpad.exe'\" | ForEach-Object { "
+          "$o = Invoke-CimMethod -InputObject $_ -MethodName GetOwner; "
+          "[pscustomobject]@{pid=$_.ProcessId; cmd=$_.CommandLine; user=\"$($o.Domain)\\$($o.User)\"} } | ConvertTo-Json -Compress")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.strip()
+    if not out:
+        return []
+    d = json.loads(out)
+    return [d] if isinstance(d, dict) else d
+
+
+def integrity(pid):
+    h = win32api.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    tok = win32security.OpenProcessToken(h, win32con.TOKEN_QUERY)
+    sid = win32security.GetTokenInformation(tok, win32security.TokenIntegrityLevel)[0]
+    return win32security.ConvertSidToStringSid(sid)
+
+
+def main():
+    t0 = time.time()
+    rc = subprocess.call([EXE, "--setup-elevated", "--secret", SECRET])
+    check(rc == 0, f"setup-elevated exit code {rc} ({time.time() - t0:.0f}s)")
+    check(os.path.exists(store.program_exe()), "program copied to " + store.program_dir())
+    check(winsvc.service_pid() > 0, f"service running (pid {winsvc.service_pid()})")
+
+    # 데이터 폴더 권한: 일반 사용자 그룹이 없어야 함
+    acl = subprocess.run(["icacls", store.data_dir()], capture_output=True, text=True).stdout
+    print(acl)
+    check("S-1-5-32-545" not in acl and "BUILTIN\\Users" not in acl, "data folder not readable by Users")
+
+    st = None
+    for _ in range(60):
+        try:
+            st = ctlpipe.call({"c": "status"})
+            if st.get("signal"):
+                break
+        except ctlpipe.Unavailable as e:
+            st = {"err": str(e)}
+        time.sleep(1)
+    print("status:", st)
+    check(bool(st and st.get("signal")), "service's network process connected to ntfy.sh")
+    u = ctlpipe.call({"c": "url"})
+    check(u.get("ok") and u["url"].endswith("#k=" + SECRET), "control pipe returns the link (admin caller)")
+
+    ps = procs()
+    for p in ps:
+        print(p)
+    svc = [p for p in ps if "--service" in (p.get("cmd") or "")]
+    net = [p for p in ps if "--net" in (p.get("cmd") or "")]
+    check(len(svc) == 1 and svc[0]["user"].upper().endswith("SYSTEM"), "service runs as SYSTEM")
+    check(len(net) == 1 and "LOCAL SERVICE" in net[0]["user"].upper(), "network process runs as LOCAL SERVICE")
+    if net:
+        try:
+            il = integrity(net[0]["pid"])
+        except pywintypes.error as e:
+            il = f"? {e}"
+        check(il == "S-1-16-4096", f"network process integrity is Low ({il})")
+
+    ok = False
+    for i in range(3):
+        r = subprocess.call([sys.executable, "ci_phone.py", SECRET])
+        if r == 0:
+            ok = True
+            break
+        time.sleep(8)
+    check(ok, "fake phone ↔ service over ntfy.sh (ping through the low-privilege network process)")
+
+    nu = ctlpipe.call({"c": "newlink"})
+    check(nu.get("ok") and not nu["url"].endswith(SECRET), "new link via control pipe")
+
+    tail(os.path.join(store.log_dir(), "service.log"))
+    tail(os.path.join(store.log_dir(), "setup.log"), 20)
+
+    rc = subprocess.call([store.program_exe(), "--uninstall-elevated"])
+    time.sleep(5)
+    check(rc == 0 and not winsvc.service_exists(), "uninstall removes the service")
+    check(not os.path.exists(store.data_dir()), "uninstall removes saved secrets")
+    print("\n".join(["", "service test " + ("OK" if not fails else "FAILED: " + "; ".join(fails))]))
+    return 0 if not fails else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

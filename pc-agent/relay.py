@@ -55,8 +55,9 @@ def parse_key(text):
 
 
 class TurnKey:
-    def __init__(self, folder):
+    def __init__(self, folder, machine=False):
         self.path = os.path.join(folder, FILE)
+        self.machine = machine       # True: 서비스용 (기기 DPAPI + 폴더 권한으로 보호)
         self.kid = None
         self.secret = None
         self.error = None            # 마지막 출입증 받기 실패 이유
@@ -88,7 +89,7 @@ class TurnKey:
         if sys.platform == "win32":
             try:
                 import winsys
-                raw, dp = winsys.dpapi_protect(raw), True
+                raw, dp = winsys.dpapi_protect(raw, machine=self.machine), ("machine" if self.machine else True)
             except Exception as e:
                 log.warning("DPAPI failed, saving unprotected: %s", e)
         tmp = self.path + ".tmp"

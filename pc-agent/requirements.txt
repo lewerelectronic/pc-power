@@ -2,3 +2,4 @@ pyserial==3.5
 pystray==0.19.5
 pillow==12.3.0
 aiortc==1.17.2
+pywin32==311; sys_platform == "win32"

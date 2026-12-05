@@ -24,11 +24,11 @@ import time
 import c3link
 import nettest
 import relay
-from padproto import Dispatcher
+from padproto import Dispatcher, MockInjector
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.2.2"
-STABLE = True           # 검증된 빌드면 True → 안정 채널(latest)로도 배포
+VERSION = "1.3.0"
+STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
 LINK_FILE = "link.json"
@@ -90,6 +90,19 @@ T = {
         "newlinked": "새 링크를 만들었어요. 예전 링크(홈 화면 아이콘 포함)로는 더 이상 연결되지 않아요.\n텔레그램에서 🖱️ 마우스를 다시 눌러 새 링크를 받아 주세요.",
         "old_fw": "보드 펌웨어가 예전 버전이에요. 설정 페이지에서 펌웨어를 업데이트해 주세요 (2.4.0 이상).",
         "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행·설치 폴더를 지워요)",
+        # 1.3~ 서비스 방식
+        "svc_install_q": "PC 원격 터치패드를 설치할까요? (v{v})\n\n"
+                         "• 백그라운드 서비스로 설치돼서, PC가 켜지면 로그인 전부터 연결 준비가 돼요\n"
+                         "• 폰 링크(홈 화면 아이콘)는 예전 것 그대로 써요\n"
+                         "• 관리자 확인 창이 한 번 떠요 → '예'를 눌러 주세요",
+        "svc_update_q": "새 버전으로 업데이트할까요? (v{v})\n관리자 확인 창이 한 번 떠요 → '예'를 눌러 주세요.",
+        "svc_need_admin": "관리자 권한이 있어야 설치할 수 있어요.\n다시 실행해서 확인 창에서 '예'를 눌러 주세요.",
+        "svc_installed": "설치 완료! 이제 PC가 켜지면 로그인 전부터 연결 준비가 돼요.\n텔레그램에서 🖱️ 마우스를 눌러 보세요.",
+        "svc_on": "서비스: 켜짐 (로그인 전에도 연결 준비)",
+        "svc_down": "서비스에 연결이 안 돼요 (다시 설치해 보세요)",
+        "svc_fail": "처리하지 못했어요: {e}",
+        "close_tray": "트레이 아이콘 닫기 (터치패드는 계속 동작)",
+        "svc_uninstall_q": "PC 원격 터치패드를 제거할까요?\n서비스·프로그램과 저장된 링크·중계 키를 지워요. (관리자 확인 창이 떠요)",
     },
     "en": {
         "app": "PC Remote Touchpad",
@@ -144,29 +157,20 @@ T = {
         "newlinked": "Made a new link. Old links (including home-screen icons) no longer connect.\nTap 🖱️ Mouse in Telegram to get the new one.",
         "old_fw": "The board firmware is outdated. Update it from the settings page (2.4.0 or later).",
         "uninstall_q": "Uninstall PC Remote Touchpad?\n(Removes autostart and the install folder)",
+        "svc_install_q": "Install PC Remote Touchpad? (v{v})\n\n"
+                         "• Installs as a background service, so it's ready to connect as soon as the PC is on, even before sign-in\n"
+                         "• Your phone link (home-screen icon) stays the same\n"
+                         "• An administrator prompt appears once → click 'Yes'",
+        "svc_update_q": "Update to the new version? (v{v})\nAn administrator prompt appears once → click 'Yes'.",
+        "svc_need_admin": "Administrator permission is needed to install.\nRun it again and click 'Yes' in the prompt.",
+        "svc_installed": "Installed! It's now ready to connect as soon as the PC is on, even before sign-in.\nTap 🖱️ Mouse in Telegram.",
+        "svc_on": "Service: on (ready before sign-in)",
+        "svc_down": "Can't reach the service (try reinstalling)",
+        "svc_fail": "Couldn't do that: {e}",
+        "close_tray": "Close tray icon (touchpad keeps working)",
+        "svc_uninstall_q": "Uninstall PC Remote Touchpad?\nRemoves the service, the program and the saved link and relay key. (An administrator prompt appears)",
     },
 }
-
-
-class MockInjector:
-    """윈도우가 아닐 때/테스트용: 입력 대신 기록."""
-
-    def __init__(self, path=None):
-        self.events = []
-        self.path = path
-
-    def _rec(self, *e):
-        self.events.append(e)
-        log.info("inject %s", e)
-        if self.path:
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(e, ensure_ascii=False) + "\n")
-
-    def move(self, dx, dy): self._rec("move", dx, dy)
-    def click(self, b): self._rec("click", b)
-    def wheel(self, dy): self._rec("wheel", dy)
-    def key(self, k): self._rec("key", k)
-    def text(self, s): self._rec("text", s)
 
 
 class State:
@@ -485,6 +489,261 @@ class Agent:
         self.tray.run(setup=setup)
 
 
+class TrayClient:
+    """1.3~ 서비스 방식의 트레이: 실제 일(폰 연결·보드 알림)은 서비스가 하고, 여기선 상태 보기·설정만."""
+
+    def __init__(self, lang, installed=False):
+        self.lang = lang
+        self.t = T[lang]
+        self.installed = installed
+        self.st = None              # 서비스 상태 (dict) — 못 받으면 None
+        self.stop = threading.Event()
+        self.tray = None
+        self.notified = set()
+        self.net = None
+        self._sig = None
+
+    # ----- 서비스 요청 -----
+    def call(self, req, timeout_s=3.0):
+        import ctlpipe
+        return ctlpipe.call(req, timeout_s)
+
+    def poll(self):
+        try:
+            self.st = self.call({"c": "status"})
+        except Exception as e:
+            if self.st is not None:
+                log.info("service status unavailable: %s", e)
+            self.st = None
+        sig = (tuple(self.status_lines()), self.icon_state())
+        if sig != self._sig:
+            self._sig = sig
+            self.refresh()
+
+    def poll_loop(self):
+        import winsys
+        while not self.stop.is_set():
+            self.poll()
+            if winsys.wait_quit_request(3000):
+                log.info("quit requested by setup")
+                self.quit()
+                return
+
+    # ----- 표시 -----
+    def status_lines(self):
+        t, st = self.t, self.st
+        if not st:
+            return [t["svc_down"]]
+        n = st.get("clients") or 0
+        if not st.get("signal") and not n:
+            lines = [t["sig_wait"]]
+        else:
+            lines = [t["phones"].format(n=n) if n else t["no_phone"]]
+        b = st.get("board") or {}
+        lines.append({"ok": t["board_ok"].format(fw=b.get("fw") or "?"), "none": t["board_none"],
+                      "busy": t["board_busy"], "old": t["board_old"],
+                      "err": t["board_err"].format(e=b.get("err") or ""), "wait": t["board_wait"]}.get(b.get("state"), t["board_wait"]))
+        r = st.get("relay") or {}
+        if r.get("on"):
+            lines.append(t["relay_err"].format(e=r["err"]) if r.get("err") else t["relay_on"])
+        if self.net == "filtered":
+            lines.append(t["net_warn"])
+        lines.append(t["svc_on"])
+        return lines
+
+    def icon_state(self):
+        st = self.st
+        if not st:
+            return "error"
+        b = (st.get("board") or {}).get("state")
+        if b in ("old", "err"):
+            return "error"
+        if not st.get("signal") or b != "ok":
+            return "wait"
+        return "ok"
+
+    def refresh(self):
+        if not self.tray:
+            return
+        try:
+            from icon import make_icon
+            self.tray.icon = make_icon(self.icon_state())
+            self.tray.title = (self.t["app"] + " — " + " · ".join(self.status_lines()))[:127]
+            self.tray.update_menu()
+        except Exception as e:
+            log.debug("tray refresh: %s", e)
+
+    def notify(self, key, text=None, once=True):
+        if once and key in self.notified:
+            return
+        self.notified.add(key)
+        log.info("notify: %s", key)
+        if self.tray:
+            try:
+                self.tray.notify(text or self.t[key], self.t["app"])
+            except Exception as e:
+                log.debug("notify failed: %s", e)
+
+    def _bg(self, fn):
+        def run():
+            try:
+                fn()
+            except Exception as e:
+                log.warning("action failed: %s", e)
+                self.notify("svc_fail", self.t["svc_fail"].format(e=str(e)[:80]), once=False)
+            self.poll()
+        threading.Thread(target=run, daemon=True).start()
+
+    # ----- 메뉴 -----
+    def do_resend(self, *_):
+        self._bg(lambda: self.call({"c": "resend"}))
+
+    def do_copy(self, *_):
+        def work():
+            from winput import set_clipboard
+            u = self.call({"c": "url"})["url"]
+            set_clipboard(u + "&l=en" if self.lang == "en" else u)
+            self.notify("copied", once=False)
+        self._bg(work)
+
+    def do_newlink(self, *_):
+        def work():
+            r = self.call({"c": "newlink"})
+            if not r.get("ok"):
+                raise RuntimeError(r.get("e"))
+            self.notify("newlinked", once=False)
+        self._bg(work)
+
+    def do_relay_paste(self, *_):
+        def work():
+            from winput import get_clipboard
+            key = relay.parse_key(get_clipboard())
+            if not key:
+                self.notify("relay_nokey", once=False)
+                return
+            r = self.call({"c": "relay_set", "id": key[0], "secret": key[1]}, timeout_s=20)
+            if r.get("ok"):
+                self.notify("relay_ok", once=False)
+            else:
+                self.notify("relay_bad", self.t["relay_bad"].format(e=r.get("e")), once=False)
+        self._bg(work)
+
+    def do_relay_page(self, *_):
+        import webbrowser
+        webbrowser.open(relay.DASH_URL)
+
+    def do_relay_off(self, *_):
+        def work():
+            self.call({"c": "relay_clear"})
+            self.notify("relay_cleared", once=False)
+        self._bg(work)
+
+    def do_firewall(self, *_):
+        def work():
+            import store
+            import winsys
+            ok = winsys.add_firewall_rule(store.program_exe())
+            self.notify("fw_ok" if ok else "fw_no", once=False)
+            if ok:
+                self.run_nettest(True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def check_firewall(self):
+        import winsys
+        if not winsys.firewall_rule_ok():
+            log.info("firewall rule missing")
+            self.notify("fw_missing")
+        self.run_nettest(False)
+
+    def run_nettest(self, always=True):
+        try:
+            r = nettest.udp_inbound_test()
+        except Exception as e:
+            log.warning("network check failed: %s", e)
+            r = {"result": "unknown"}
+        log.info("network check (incoming UDP from new addresses): %s", r)
+        self.net = r["result"]
+        self.refresh()
+        key = "net_" + self.net
+        if always:
+            self.notify(key, once=False)
+        elif self.net == "filtered":
+            self.notify(key)
+
+    def do_nettest(self, *_):
+        threading.Thread(target=self.run_nettest, daemon=True).start()
+
+    def do_autostart(self, *_):
+        import store
+        import winsys
+        winsys.set_autostart(not winsys.autostart_enabled(), store.program_exe())
+        self.refresh()
+
+    def do_logs(self, *_):
+        import store
+        import winsys
+        winsys.open_folder(store.log_dir())
+
+    def do_uninstall(self, *_):
+        import store
+        import winsys
+        if winsys.msgbox(self.t["svc_uninstall_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
+            return
+        rc = winsys.run_elevated_wait(store.program_exe(), ["--uninstall-elevated"])
+        if rc != 0:
+            return
+        winsys.set_autostart(False)
+        for k in (True, False):
+            try:
+                os.remove(winsys.shortcut_path(k))
+            except OSError:
+                pass
+        self.quit()
+
+    def quit(self, *_):
+        self.stop.set()
+        if self.tray:
+            self.tray.stop()
+
+    def run(self):
+        import pystray
+        import winsys
+        from icon import make_icon
+        log.info("PC Remote Touchpad tray v%s%s (service mode)", VERSION, "" if STABLE else " (experimental)")
+        t = self.t
+        I = pystray.MenuItem
+        info = lambda i: I(lambda _: (self.status_lines() + [""] * 6)[i], None, enabled=False,
+                           visible=lambda _: len(self.status_lines()) > i)
+        menu = pystray.Menu(
+            info(0), info(1), info(2), info(3), info(4),
+            pystray.Menu.SEPARATOR,
+            I(t["resend"], self.do_resend),
+            I(t["copy"], self.do_copy),
+            I(t["newlink"], self.do_newlink),
+            pystray.Menu.SEPARATOR,
+            I(t["relay_paste"], self.do_relay_paste),
+            I(t["relay_page"], self.do_relay_page),
+            I(t["relay_off"], self.do_relay_off, visible=lambda _: bool(((self.st or {}).get("relay") or {}).get("on"))),
+            I(t["firewall"], self.do_firewall),
+            I(t["nettest"], self.do_nettest),
+            I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
+            I(t["logs"], self.do_logs),
+            pystray.Menu.SEPARATOR,
+            I(t["uninstall"], self.do_uninstall),
+            I(t["close_tray"], self.quit),
+        )
+        self.tray = pystray.Icon(winsys.APP_ID, make_icon("wait"), t["app"], menu)
+
+        def setup(icon):
+            icon.visible = True
+            self.poll()
+            self.notify("svc_installed" if self.installed else "started")
+            threading.Thread(target=self.poll_loop, name="poll", daemon=True).start()
+            threading.Thread(target=self.check_firewall, daemon=True).start()
+
+        self.tray.run(setup=setup)
+
+
 def log_dir():
     if IS_WIN:
         import winsys
@@ -537,24 +796,6 @@ def setup_logging(debug=False):
     threading.excepthook = _thread_excepthook
 
 
-def run_installer(t):
-    import winsys
-    updating = os.path.exists(winsys.installed_exe())
-    q = t["update_q"].format(v=VERSION) if updating else t["install_q"]
-    if winsys.msgbox(q, t["app"], winsys.MB_YESNO | winsys.MB_ICONINFO) != winsys.IDYES:
-        return
-    try:
-        exe = winsys.install_self()
-    except Exception as e:
-        log.exception("install failed")
-        winsys.msgbox(t["install_fail"].format(e=e), t["app"], winsys.MB_ICONWARN)
-        return
-    if not winsys.firewall_rule_ok():
-        if not winsys.add_firewall_rule(exe):
-            winsys.msgbox(t["fw_declined"], t["app"], winsys.MB_ICONWARN)
-    winsys.launch(exe, "--installed")
-
-
 def main():
     p = argparse.ArgumentParser(description="PC Remote Touchpad")
     p.add_argument("--secret", help="고정 링크 비밀값 (base64url, 테스트용)")
@@ -569,9 +810,41 @@ def main():
     p.add_argument("--selftest", action="store_true", help="WebRTC·암호 자체 점검 후 종료 (빌드 확인용)")
     p.add_argument("--lang", choices=["ko", "en"])
     p.add_argument("--debug", action="store_true")
+    # 1.3~ 서비스 방식 (사용자가 직접 쓰는 옵션 아님)
+    p.add_argument("--net", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--input", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--setup", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--setup-elevated", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--uninstall-elevated", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--mig", help=argparse.SUPPRESS)
+    p.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--write-version", help=argparse.SUPPRESS)
     args = p.parse_args()
 
+    if args.write_version:             # 빌드 확인용
+        with open(args.write_version, "w", encoding="utf-8") as f:
+            f.write(VERSION)
+        return
+    if args.service:                   # 윈도우 서비스 (SCM이 실행)
+        import winsvc
+        winsvc.run_service(VERSION)
+        return
+
+    if args.net:                       # 서비스가 띄우는 네트워크 프로세스 (로그는 서비스로)
+        import childproc
+        sys.exit(childproc.run_net(args.debug, verbose_ice=not STABLE))
+    if args.input:                     # 서비스가 띄우는 입력 도우미
+        import childproc
+        sys.exit(childproc.run_input(args.mock, args.mock_log, args.debug))
+
     setup_logging(args.debug)
+    if args.setup_elevated:            # 설치의 관리자 단계 (UAC로 실행됨)
+        import installer
+        sys.exit(installer.setup_elevated(args.mig, unb64u(args.secret) if args.secret else None, VERSION))
+    if args.uninstall_elevated:
+        import installer
+        sys.exit(installer.uninstall_elevated())
     if args.selftest:
         import rtcpad
         try:
@@ -593,14 +866,20 @@ def main():
 
     if IS_WIN and not args.mock:
         import winsys
-        if winsys.frozen() and not winsys.running_installed() and not args.no_install:
-            run_installer(t)
+        if winsys.frozen() and not args.no_install:
+            import installer
+            if args.setup or not installer.running_from_program_dir():
+                sys.exit(installer.run_setup(t, lang == "ko", VERSION, yes=args.yes))
+            if not winsys.acquire_single_instance():
+                winsys.msgbox(t["already"], t["app"])
+                return
+            TrayClient(lang, installed=args.installed).run()       # 설치된 프로그램 = 서비스 상태 보는 트레이
             return
         if not winsys.acquire_single_instance():
             winsys.msgbox(t["already"], t["app"])
             return
 
-    Agent(args, lang).run()
+    Agent(args, lang).run()          # 설치 없이 그 자리에서 (테스트·개발용, 예전 방식)
 
 
 if __name__ == "__main__":

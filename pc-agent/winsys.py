@@ -209,12 +209,13 @@ _crypt32.CryptUnprotectData.argtypes = (ctypes.POINTER(_BLOB), ctypes.c_void_p, 
 kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
 
 
-def _dpapi(data, protect):
+def _dpapi(data, protect, machine=False):
     buf = ctypes.create_string_buffer(data, len(data))
     src = _BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
     out = _BLOB()
-    if protect:      # 0x1 = CRYPTPROTECT_UI_FORBIDDEN
-        ok = _crypt32.CryptProtectData(ctypes.byref(src), "PCRemoteTouchpad", None, None, None, 0x1, ctypes.byref(out))
+    if protect:      # 0x1 = CRYPTPROTECT_UI_FORBIDDEN, 0x4 = CRYPTPROTECT_LOCAL_MACHINE (이 PC의 누구나 풀 수 있음 → 파일 권한으로 막음)
+        flags = 0x1 | (0x4 if machine else 0)
+        ok = _crypt32.CryptProtectData(ctypes.byref(src), "PCRemoteTouchpad", None, None, None, flags, ctypes.byref(out))
     else:
         ok = _crypt32.CryptUnprotectData(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out))
     if not ok:
@@ -225,8 +226,8 @@ def _dpapi(data, protect):
         kernel32.LocalFree(out.pbData)
 
 
-def dpapi_protect(data):
-    return _dpapi(data, True)
+def dpapi_protect(data, machine=False):
+    return _dpapi(data, True, machine)
 
 
 def dpapi_unprotect(data):
@@ -307,3 +308,52 @@ def uninstall_later():
     d = install_dir()
     subprocess.Popen(["cmd.exe", "/c", f'timeout /t 3 /nobreak >nul & rmdir /s /q "{d}"'],
                      creationflags=CREATE_NO_WINDOW, close_fds=True)
+
+
+# ---------- 관리자 권한 ----------
+class _SHELLEXECUTEINFOW(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+                ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                ("dwHotKey", wintypes.DWORD), ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+
+shell32.ShellExecuteExW.argtypes = (ctypes.POINTER(_SHELLEXECUTEINFOW),)
+shell32.ShellExecuteExW.restype = wintypes.BOOL
+shell32.IsUserAnAdmin.restype = wintypes.BOOL
+kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+SEE_MASK_NOCLOSEPROCESS = 0x40
+SEE_MASK_NOASYNC = 0x100
+ERROR_CANCELLED = 1223
+
+
+def is_admin():
+    """지금 관리자 권한(승격된 상태)으로 돌고 있는지."""
+    try:
+        return bool(shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def run_elevated_wait(exe, args, timeout_s=300):
+    """UAC 확인 창을 띄워 관리자 권한으로 실행하고 끝날 때까지 기다림.
+    종료 코드를 돌려줌. 사용자가 '아니요'를 누르면 None."""
+    params = subprocess.list2cmdline(list(args))
+    info = _SHELLEXECUTEINFOW(cbSize=ctypes.sizeof(_SHELLEXECUTEINFOW), fMask=SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+                              lpVerb="runas", lpFile=exe, lpParameters=params,
+                              lpDirectory=os.path.dirname(exe), nShow=0)
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        err = ctypes.get_last_error()
+        if err == ERROR_CANCELLED:
+            return None
+        raise OSError(err, "ShellExecuteEx failed")
+    if not info.hProcess:
+        return None
+    try:
+        kernel32.WaitForSingleObject(info.hProcess, int(timeout_s * 1000))
+        code = wintypes.DWORD()
+        kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+        return code.value
+    finally:
+        kernel32.CloseHandle(info.hProcess)

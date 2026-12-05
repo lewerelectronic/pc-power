@@ -33,12 +33,21 @@ jobs:
         run: pip install -r requirements.txt pyinstaller==6.22.3
 
       - name: 빌드
+        shell: pwsh
         run: |
           python icon.py app.ico
-          pyinstaller --noconfirm --onefile --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --collect-submodules aiortc --collect-submodules aioice agent.py
+          # 1) 프로그램 (폴더 형태) — 설치되면 C:\Program Files\PCRemoteTouchpad 에 그대로 들어감
+          pyinstaller --noconfirm --onedir --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --hidden-import win32timezone --collect-submodules aiortc --collect-submodules aioice agent.py
+          if ($LASTEXITCODE -ne 0) { throw "app build failed" }
+          # 2) 내려받는 설치 파일 하나 (안에 프로그램 폴더가 zip으로)
+          python -c "import shutil; shutil.make_archive('payload', 'zip', 'dist', 'PCRemoteTouchpad')"
+          $here = (Get-Location).Path
+          pyinstaller --noconfirm --onefile --windowed --name PCRemoteTouchpad --icon "$here\app.ico" --add-data "$here\payload.zip;." --distpath setupdist --workpath build-setup --specpath build-setup setup_stub.py
+          if ($LASTEXITCODE -ne 0) { throw "setup build failed" }
+          Get-Item setupdist\PCRemoteTouchpad.exe, payload.zip | Format-Table Name, Length
 
       - name: 점검
-        timeout-minutes: 12
+        timeout-minutes: 25
         shell: pwsh
         run: |
           python ci_smoke.py
@@ -48,7 +57,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "python selftest failed" }
 
           # exe 자체 점검 (WebRTC·암호 모듈이 묶였는지)
-          $p = Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--selftest" -PassThru
+          $p = Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--selftest" -PassThru
           $done = $p.WaitForExit(120000)
           Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 20
           if (-not $done) { taskkill /IM PCRemoteTouchpad.exe /F /T | Out-Null; throw "exe selftest timed out" }
@@ -56,7 +65,7 @@ jobs:
 
           # 실제 ntfy.sh를 거쳐 '가짜 폰'이 exe와 연결되는지
           $secret = python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())"
-          Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret",$secret
+          Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret",$secret
           Start-Sleep 8
           $ok = $false
           for ($i = 0; $i -lt 3 -and -not $ok; $i++) {
@@ -67,6 +76,18 @@ jobs:
           Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 25
           if (-not $ok) { throw "phone ↔ exe connection over ntfy.sh failed" }
           "exe smoke test OK"
+
+          # 설치 파일이 안의 프로그램을 풀어서 실행하는지
+          $v = Join-Path $env:RUNNER_TEMP "ver.txt"
+          $p = Start-Process setupdist\PCRemoteTouchpad.exe -ArgumentList "--write-version", $v -PassThru
+          if (-not $p.WaitForExit(120000)) { throw "setup stub timed out" }
+          $got = Get-Content $v -ErrorAction SilentlyContinue
+          "setup stub runs app v$got"
+          if (-not $got) { throw "setup stub did not run the app" }
+
+          # 서비스 방식: 설치 → 권한 분리 확인 → ntfy.sh로 가짜 폰 → 제거
+          python ci_service.py dist\PCRemoteTouchpad\PCRemoteTouchpad.exe
+          if ($LASTEXITCODE -ne 0) { throw "service test failed" }
           exit 0
 
       - name: 릴리스
@@ -89,16 +110,16 @@ jobs:
           EXP_NOTES="실험 채널: 설정 페이지에서 '실험 버전 받기'를 켜면 이 파일을 받아요. 현재 v$VER$SUFFIX.
           $NOTES"
           if gh release view "$EXP_TAG" >/dev/null 2>&1; then
-            gh release upload "$EXP_TAG" dist/PCRemoteTouchpad.exe --clobber
+            gh release upload "$EXP_TAG" setupdist/PCRemoteTouchpad.exe --clobber
             gh release edit "$EXP_TAG" --title "PC 원격 터치패드 실험 채널 (v$VER)" --notes "$EXP_NOTES" --prerelease
           else
-            gh release create "$EXP_TAG" dist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 실험 채널 (v$VER)" --notes "$EXP_NOTES" --prerelease
+            gh release create "$EXP_TAG" setupdist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 실험 채널 (v$VER)" --notes "$EXP_NOTES" --prerelease
           fi
           if [ "$STABLE" = True ]; then
             TAG="pc-agent-v$VER"
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" dist/PCRemoteTouchpad.exe --clobber
+              gh release upload "$TAG" setupdist/PCRemoteTouchpad.exe --clobber
             else
-              gh release create "$TAG" dist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 v$VER" --notes "$NOTES" --latest
+              gh release create "$TAG" setupdist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 v$VER" --notes "$NOTES" --latest
             fi
           fi
