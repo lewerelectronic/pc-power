@@ -36,6 +36,7 @@ STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 MAX_SESSIONS = 3
 CONNECT_TIMEOUT_S = 30
 STALE_S = 90            # 이보다 오래된 신호 메시지는 무시 (ntfy 서버 시각 기준)
+GATHER_S = 2            # STUN 응답 기다리는 최대 시간 (aioice 기본 5초 — 안 쓰는 어댑터 때문에 매번 5초 늦어짐)
 UA = "PCRemoteTouchpad"
 
 
@@ -53,6 +54,23 @@ def run(coro):
         with asyncio.Runner(loop_factory=new_loop) as r:
             return r.run(coro)
     return asyncio.run(coro)
+
+
+def fast_gather():
+    """aioice가 어댑터마다 STUN 응답을 기다리는 시간을 GATHER_S로 줄임 (보통 0.1초 안에 옴)."""
+    try:
+        from aioice import ice
+        orig = ice.Connection.get_component_candidates
+        if getattr(orig, "_pcp_fast", False):
+            return
+
+        async def fast(self, component, addresses, timeout=5):
+            return await orig(self, component, addresses, timeout=min(timeout, GATHER_S))
+
+        fast._pcp_fast = True
+        ice.Connection.get_component_candidates = fast
+    except Exception as e:
+        log.debug("fast_gather: %s", e)
 
 
 async def close_pc(pc, timeout=3):
@@ -210,6 +228,7 @@ class PadService:
         self.sessions = {}
         self.seen = {}               # 처리한 세션 ID (중복 메시지 무시)
         self.error = None
+        fast_gather()
         self.loop = new_loop()
         self._lock = threading.Lock()
         threading.Thread(target=self.loop.run_forever, name="rtc", daemon=True).start()
@@ -440,4 +459,5 @@ async def _selftest_async():
 
 
 def selftest():
+    fast_gather()
     return run(asyncio.wait_for(_selftest_async(), 60))

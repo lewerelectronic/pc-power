@@ -83,7 +83,9 @@ jobs:
           PC app for the phone touchpad, v$VER (Windows 10/11). Requires board firmware 2.4.0 or later.
           Setup and usage: https://lewerelectronic.github.io/pc-power/ → user guide, chapter 9"
           EXP_TAG="pc-agent-exp"
-          EXP_NOTES="실험 채널: 설정 페이지에서 '실험 버전 받기'를 켜면 이 파일을 받아요. 현재 v$VER$([ "$STABLE" = True ] && echo ' (stable)').
+          SUFFIX=""
+          if [ "$STABLE" = True ]; then SUFFIX=" (stable)"; fi
+          EXP_NOTES="실험 채널: 설정 페이지에서 '실험 버전 받기'를 켜면 이 파일을 받아요. 현재 v$VER$SUFFIX.
           $NOTES"
           if gh release view "$EXP_TAG" >/dev/null 2>&1; then
             gh release upload "$EXP_TAG" dist/PCRemoteTouchpad.exe --clobber

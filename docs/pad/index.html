@@ -278,10 +278,12 @@
     return { ready, close: () => ctrl.abort() };
   }
   const publish = async (text) => { const r = await fetch(`${NTFY}/${topic}`, { method: "POST", body: text, cache: "no-store" }); if (!r.ok) throw err("net"); };
+  // 후보 모으기: 다 모이거나, 바깥 주소(srflx)를 하나 받고 0.3초 지나거나, 최대 ms
   const gathered = (pc, ms) => new Promise((res) => {
     if (pc.iceGatheringState === "complete") return res();
     const t = setTimeout(res, ms);
     pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+    pc.addEventListener("icecandidate", (e) => { if (e.candidate && e.candidate.type === "srflx") setTimeout(res, 300); });
   });
   const opened = (ch) => new Promise((res, rej) => {
     if (ch.readyState === "open") return res();
