@@ -88,10 +88,10 @@ constexpr uint32_t AGENT_TTL_MS   = 10UL * 60 * 1000;  // PC 프로그램 주소
 
 // 텔레그램 버튼 (언어별)
 static const char* KB_MAIN_KO =
-    R"({"keyboard":[[{"text":"🟢 켜기"},{"text":"⚪ 끄기"}],[{"text":"📊 상태"},{"text":"⛔ 강제 종료"}],[{"text":"🖱️ 마우스"}]],)"
+    R"({"keyboard":[[{"text":"🟢 켜기"},{"text":"⚪ 끄기"}],[{"text":"📊 상태"},{"text":"⛔ 강제 종료"}],[{"text":"🖱️ 마우스"},{"text":"🔄 업데이트"}]],)"
     R"("resize_keyboard":true,"is_persistent":true})";
 static const char* KB_MAIN_EN =
-    R"({"keyboard":[[{"text":"🟢 Power on"},{"text":"⚪ Shut down"}],[{"text":"📊 Status"},{"text":"⛔ Force off"}],[{"text":"🖱️ Mouse"}]],)"
+    R"({"keyboard":[[{"text":"🟢 Power on"},{"text":"⚪ Shut down"}],[{"text":"📊 Status"},{"text":"⛔ Force off"}],[{"text":"🖱️ Mouse"},{"text":"🔄 Update"}]],)"
     R"("resize_keyboard":true,"is_persistent":true})";
 static const char* KB_OFF_KO =
     R"({"inline_keyboard":[[{"text":"끄기","callback_data":"off"},{"text":"취소","callback_data":"cancel"}]]})";
@@ -391,16 +391,12 @@ void tgSetCommands() {                    // / 메뉴에 보이는 명령 설명
                            {"status", "상태 보기", "Show status"},
                            {"force", "강제 종료 (확인 후)", "Force off (with confirmation)"},
                            {"mouse", "폰 터치패드 링크", "Phone touchpad link"},
+                           {"update", "펌웨어 업데이트 확인", "Check for firmware updates"},
                            {"help", "도움말", "Help"}};
   for (auto& c : list) {
     JsonObject o = cmds.add<JsonObject>();
     o["command"] = c[0];
     o["description"] = en() ? c[2] : c[1];
-  }
-  if (cfg.dev) {
-    JsonObject o = cmds.add<JsonObject>();
-    o["command"] = "update";
-    o["description"] = L("펌웨어 업데이트 (개발자 모드)", "Firmware update (developer mode)");
   }
   tgCall("setMyCommands", b);
 }
@@ -415,11 +411,12 @@ void tgSetup() {                          // 토큰 확인 직후 1회
 String helpText() {
   String s = L("아래 버튼으로 PC를 켜고 끌 수 있어요.\n"
                "🟢 켜기 · ⚪ 끄기(확인 후 정상 종료) · 📊 상태 · ⛔ 강제 종료(확인 후 6초 누름)\n"
-               "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요, 같은 와이파이에서)",
+               "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요, 같은 와이파이에서)\n"
+               "🔄 업데이트: 새 펌웨어 확인 (개발자 모드면 바로 설치)",
                "Use the buttons below to control your PC.\n"
                "🟢 Power on · ⚪ Shut down (after confirming) · 📊 Status · ⛔ Force off (after confirming, holds 6 s)\n"
-               "🖱️ Mouse: use your phone as a touchpad (needs the PC app, same Wi-Fi)");
-  if (cfg.dev) s += L("\n🛠 개발자 모드: /update 로 펌웨어 업데이트", "\n🛠 Developer mode: /update to update the firmware");
+               "🖱️ Mouse: use your phone as a touchpad (needs the PC app, same Wi-Fi)\n"
+               "🔄 Update: check for new firmware (installs right away in developer mode)");
   return s;
 }
 
@@ -516,7 +513,7 @@ Act parseAct(String t) {
   if (t == "/status" || t.indexOf("상태") >= 0 || t.indexOf("Status") >= 0) return A_STATUS;
   if (t == "/help" || t.indexOf("도움") >= 0 || t.indexOf("Help") >= 0) return A_HELP;
   if (t == "/mouse" || t.indexOf("마우스") >= 0 || t.indexOf("Mouse") >= 0) return A_MOUSE;
-  if (t == "/update" || t == "업데이트" || t == "Update") return A_UPDATE;
+  if (t == "/update" || t.indexOf("업데이트") >= 0 || t.indexOf("Update") >= 0) return A_UPDATE;
   return A_NONE;
 }
 
@@ -672,6 +669,24 @@ void otaConfirmIfReady() {
     delay(200);
     esp_ota_mark_app_invalid_rollback_and_reboot();
   }
+}
+
+// 개발자 모드가 꺼져 있을 때: 새 버전이 있는지만 알려 줌 (무선 설치 통로는 열지 않음)
+void otaCheckOnly() {
+  OtaInfo info;
+  if (!otaFetchInfo(info)) {
+    send(L("업데이트 정보를 못 가져왔어요. 잠시 뒤 다시 해 주세요.", "Couldn't get update info. Please try again later."));
+    return;
+  }
+  if (verCmp(FW_VERSION, info.version) >= 0) {
+    send(String(L("이미 최신 버전이에요 (v", "Already up to date (v")) + FW_VERSION + ")");
+    return;
+  }
+  send(String(L("새 펌웨어가 나왔어요: v", "New firmware is available: v")) + FW_VERSION + " → v" + info.version + "\n" +
+       L("PC에 USB로 연결한 설정 페이지 → 펌웨어 설치·업데이트로 설치해 주세요.\n"
+         "텔레그램에서 바로 설치하려면 설정 페이지 고급 설정에서 개발자 모드를 켜 두세요.",
+         "Install it from the settings page over USB → Install / update firmware.\n"
+         "To install straight from Telegram, turn on developer mode under Advanced on the settings page."));
 }
 
 void otaAsk() {
@@ -833,8 +848,7 @@ void handleMessage(JsonObject m) {
       sendMouseLink();
       break;
     case A_UPDATE:
-      if (!cfg.dev) send(L("개발자 모드가 꺼져 있어요. PC에 USB로 연결한 설정 페이지에서만 켤 수 있어요.",
-                           "Developer mode is off. It can only be turned on from the settings page over USB."));
+      if (!cfg.dev) otaCheckOnly();
       else if (otaVerifying) send(L("방금 설치한 펌웨어를 확인하는 중이에요. 잠시 뒤 다시 해 주세요.",
                                     "Still checking the firmware that was just installed. Please try again shortly."));
       else otaAsk();
