@@ -25,7 +25,7 @@ import c3link
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -432,8 +432,10 @@ def setup_logging(debug=False):
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.DEBUG if debug else logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    for noisy in ("aioice", "aiortc", "asyncio"):
+    for noisy in ("aiortc", "asyncio"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # 실험판: ICE 연결 확인 과정(어느 주소로 보내고 받았는지)을 로그에 남김 → 직통이 안 될 때 원인 찾기
+    logging.getLogger("aioice").setLevel(logging.INFO if not STABLE else logging.WARNING)
     threading.excepthook = _thread_excepthook
 
 

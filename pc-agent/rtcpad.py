@@ -368,6 +368,10 @@ class PadService:
                     except Exception:
                         pass
 
+        @pc.on("iceconnectionstatechange")
+        def on_ice():
+            log.info("session %s: ICE %s", sid[:8], pc.iceConnectionState)
+
         @pc.on("connectionstatechange")
         async def on_state():
             st = pc.connectionState
