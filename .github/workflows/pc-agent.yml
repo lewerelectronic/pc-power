@@ -1,7 +1,10 @@
 # PC 프로그램(폰 터치패드)을 윈도우에서 빌드해 GitHub Release에 올려요.
+# 버전은 pc-agent/agent.py 의 VERSION, 안정 여부는 STABLE.
+#   안정(STABLE = True)  → 태그 pc-agent-v<버전> (latest) + 실험 채널(pc-agent-exp)에도 같은 파일
+#   실험(STABLE = False) → 실험 채널(pc-agent-exp, pre-release)에만
 # 항상 같은 주소로 받을 수 있어요:
-#   https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe
-# 버전은 pc-agent/agent.py 의 VERSION. 같은 버전이면 파일만 덮어써요.
+#   안정: https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe
+#   실험: https://github.com/lewerelectronic/pc-power/releases/download/pc-agent-exp/PCRemoteTouchpad.exe
 name: pc-agent
 
 on:
@@ -32,30 +35,33 @@ jobs:
       - name: 빌드
         run: |
           python icon.py app.ico
-          pyinstaller --noconfirm --onefile --windowed --name PCRemoteTouchpad --icon app.ico --add-data "touchpad.html;." --hidden-import pystray._win32 agent.py
+          pyinstaller --noconfirm --onefile --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --collect-submodules aiortc --collect-submodules aioice agent.py
 
       - name: 점검
         shell: pwsh
         run: |
           python ci_smoke.py
           if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
-          $tok = "CItoken0123456789abcdef"
-          Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--token",$tok
+          python -c "import rtcpad; assert rtcpad.selftest(); print('python selftest OK')"
+          if ($LASTEXITCODE -ne 0) { throw "python selftest failed" }
+
+          # exe 자체 점검 (WebRTC·암호 모듈이 묶였는지)
+          $p = Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 20
+          if ($p.ExitCode -ne 0) { throw "exe selftest failed ($($p.ExitCode))" }
+
+          # 실제 ntfy.sh를 거쳐 '가짜 폰'이 exe와 연결되는지
+          $secret = python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())"
+          Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret",$secret
+          Start-Sleep 8
           $ok = $false
-          for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep 1
-            try {
-              $r = Invoke-WebRequest "http://127.0.0.1:48765/?t=$tok" -UseBasicParsing -TimeoutSec 3
-              if ($r.StatusCode -eq 200 -and $r.Content -match "touch-action") { $ok = $true; break }
-            } catch {}
+          for ($i = 0; $i -lt 3 -and -not $ok; $i++) {
+            python ci_phone.py $secret
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Start-Sleep 10 }
           }
-          $bad = 0
-          try { Invoke-WebRequest "http://127.0.0.1:48765/?t=wrong" -UseBasicParsing -TimeoutSec 3 | Out-Null; $bad = 200 }
-          catch { $bad = [int]$_.Exception.Response.StatusCode }
           taskkill /IM PCRemoteTouchpad.exe /F /T | Out-Null
-          Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "exe did not serve the touchpad page" }
-          if ($bad -ne 403) { throw "wrong token was not rejected ($bad)" }
+          Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 25
+          if (-not $ok) { throw "phone ↔ exe connection over ntfy.sh failed" }
           "exe smoke test OK"
           exit 0
 
@@ -65,15 +71,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER=$(python -c "import re;print(re.search(r'^VERSION = \"([^\"]+)\"', open('agent.py', encoding='utf-8').read(), re.M).group(1))")
-          TAG="pc-agent-v$VER"
-          NOTES="폰 터치패드용 PC 프로그램 v$VER (윈도우 10/11). 보드 펌웨어 2.3.0 이상 필요.
+          VER=$(python -c "import re;print(re.search(r'^VERSION = \"([^\"]+)\"', open('agent.py', encoding='utf-8').read(), re.M).group(1))" | tr -d '\r')
+          STABLE=$(python -c "import re;print(re.search(r'^STABLE = (True|False)', open('agent.py', encoding='utf-8').read(), re.M).group(1))" | tr -d '\r')
+          echo "version $VER stable $STABLE"
+          NOTES="폰 터치패드용 PC 프로그램 v$VER (윈도우 10/11). 보드 펌웨어 2.4.0 이상 필요.
           설치·사용법: https://lewerelectronic.github.io/pc-power/ → 사용 설명서 9장
 
-          PC app for the phone touchpad, v$VER (Windows 10/11). Requires board firmware 2.3.0 or later.
+          PC app for the phone touchpad, v$VER (Windows 10/11). Requires board firmware 2.4.0 or later.
           Setup and usage: https://lewerelectronic.github.io/pc-power/ → user guide, chapter 9"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/PCRemoteTouchpad.exe --clobber
+          EXP_TAG="pc-agent-exp"
+          EXP_NOTES="실험 채널: 설정 페이지에서 '실험 버전 받기'를 켜면 이 파일을 받아요. 현재 v$VER$([ "$STABLE" = True ] && echo ' (stable)').
+          $NOTES"
+          if gh release view "$EXP_TAG" >/dev/null 2>&1; then
+            gh release upload "$EXP_TAG" dist/PCRemoteTouchpad.exe --clobber
+            gh release edit "$EXP_TAG" --title "PC 원격 터치패드 실험 채널 (v$VER)" --notes "$EXP_NOTES" --prerelease
           else
-            gh release create "$TAG" dist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 v$VER" --notes "$NOTES" --latest
+            gh release create "$EXP_TAG" dist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 실험 채널 (v$VER)" --notes "$EXP_NOTES" --prerelease
+          fi
+          if [ "$STABLE" = True ]; then
+            TAG="pc-agent-v$VER"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/PCRemoteTouchpad.exe --clobber
+            else
+              gh release create "$TAG" dist/PCRemoteTouchpad.exe --title "PC 원격 터치패드 v$VER" --notes "$NOTES" --latest
+            fi
           fi

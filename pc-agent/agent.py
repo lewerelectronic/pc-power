@@ -1,31 +1,32 @@
 """PC 원격 터치패드 (PC Remote Touchpad) — PC 쪽 프로그램.
 
-폰 브라우저를 터치패드로 써서 이 PC의 마우스·키를 움직임.
-1) 시작할 때 내부망 IP와 무작위 토큰을 만들고 (실행할 때마다 새 토큰)
-2) USB로 연결된 보드(ESP32-C3)에 주소를 알려 줌 → 텔레그램 🖱️ 마우스 버튼이 이 링크를 답장
-3) 폰이 링크를 열면 이 프로그램이 터치패드 페이지를 주고, WebSocket으로 받은 동작을 입력으로 넣음
+폰 브라우저를 터치패드로 써서 이 PC의 마우스·키를 움직임. 와이파이가 달라도, 밖에서 5G로도 됨.
+1) 시작할 때 비밀 링크를 만들고 (실행할 때마다, 그리고 12시간마다 새로)
+2) USB로 연결된 보드(ESP32-C3)에 링크를 알려 줌 → 텔레그램 🖱️ 마우스 버튼이 이 링크를 답장
+3) 폰이 링크(GitHub Pages의 터치패드 페이지)를 열면 ntfy.sh로 연결 정보를 암호화해서 한 번 주고받고,
+   그다음은 WebRTC로 폰↔PC 직통 연결 (자세한 건 rtcpad.py)
 
 실행 파일(.exe)을 처음 실행하면 %LOCALAPPDATA%\\PCRemoteTouchpad 에 복사하고
-윈도우 로그인 시 자동 실행되게 등록, 방화벽(개인 네트워크) 허용 규칙을 추가함.
+윈도우 로그인 시 자동 실행되게 등록. (예전 버전과 달리 방화벽 규칙이 필요 없음)
 """
 import argparse
 import json
 import logging
 import logging.handlers
 import os
-import secrets
 import sys
 import threading
 import time
 
 import c3link
-import netutil
-from tpserver import TouchpadServer
+from padproto import Dispatcher
+from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.0.1"
-DEFAULT_PORT = 48765
+VERSION = "1.1.0"
+STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
+LINK_MAX_AGE_S = 12 * 3600
 TICK_S = 5
 
 log = logging.getLogger("agent")
@@ -35,83 +36,63 @@ T = {
         "app": "PC 원격 터치패드",
         "install_q": "PC 원격 터치패드를 설치할까요?\n\n"
                      "• 이 PC에 복사하고, 윈도우에 로그인하면 자동으로 실행돼요\n"
-                     "• 폰이 접속할 수 있게 방화벽을 허용해요 (개인 네트워크만)\n"
-                     "  → 다음에 뜨는 관리자 확인 창에서 '예'를 눌러 주세요",
+                     "• 폰과 PC가 다른 와이파이여도 연결돼요 (밖에서 5G로도)",
         "update_q": "새 버전으로 업데이트할까요? (v{v})\n실행 중인 이전 버전은 자동으로 꺼져요.",
         "install_fail": "설치하지 못했어요: {e}",
-        "fw_declined": "방화벽 허용을 하지 않아서 폰에서 접속이 안 될 수 있어요.\n"
-                       "트레이 아이콘 메뉴의 '방화벽 허용'에서 다시 할 수 있어요.",
         "already": "이미 실행 중이에요. 화면 오른쪽 아래 트레이 아이콘을 확인해 주세요.",
         "installed": "설치 완료! 텔레그램에서 🖱️ 마우스를 눌러 보세요.",
         "started": "실행 중이에요. 텔레그램에서 🖱️ 마우스를 누르면 폰이 터치패드가 돼요.",
         "phones": "폰 {n}대 연결됨",
         "no_phone": "폰 연결 대기 중",
+        "sig_wait": "인터넷 연결 확인 중…",
         "board_ok": "보드: 연결됨 (v{fw})",
         "board_none": "보드: USB에서 못 찾음",
         "board_busy": "보드: 설정 페이지가 사용 중 (닫으면 다시 알려요)",
-        "board_old": "보드: 펌웨어 업데이트 필요 (2.3.0 이상)",
+        "board_old": "보드: 펌웨어 업데이트 필요 (2.4.0 이상)",
         "board_err": "보드: 통신 실패 ({e})",
         "board_wait": "보드: 확인 중…",
-        "no_net": "네트워크 없음",
-        "no_lan": "공유기 안 주소 없음 (이 PC: {d})",
-        "server_err": "포트 {p}를 열 수 없어요 (다른 프로그램이 사용 중?)",
-        "addr": "주소: {u}",
         "resend": "보드에 다시 알리기",
         "copy": "폰 링크 복사",
-        "firewall": "방화벽 허용 (관리자)",
-        "netset": "네트워크 설정 열기 (공용 → 개인)",
+        "newlink": "새 링크 만들기 (예전 링크 끊기)",
         "autostart": "윈도우 시작 시 자동 실행",
         "logs": "로그 폴더 열기",
         "uninstall": "제거",
         "quit": "종료",
-        "copied": "링크를 복사했어요. 같은 와이파이의 폰에서 열면 돼요.",
-        "public_warn": "지금 네트워크가 '공용'으로 되어 있어서 폰에서 접속이 막힐 수 있어요.\n"
-                       "트레이 메뉴 → 네트워크 설정에서 '개인'으로 바꿔 주세요.",
-        "old_fw": "보드 펌웨어가 예전 버전이에요. 설정 페이지에서 펌웨어를 업데이트해 주세요 (2.3.0 이상).",
-        "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행·방화벽 규칙·설치 폴더를 지워요)",
-        "fw_ok": "방화벽을 허용했어요.",
-        "fw_no": "방화벽 허용이 안 됐어요.",
+        "copied": "링크를 복사했어요. 폰에서 열면 돼요.",
+        "newlinked": "새 링크를 만들었어요. 예전 링크로는 더 이상 연결되지 않아요.\n텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
+        "old_fw": "보드 펌웨어가 예전 버전이에요. 설정 페이지에서 펌웨어를 업데이트해 주세요 (2.4.0 이상).",
+        "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행·설치 폴더를 지워요)",
     },
     "en": {
         "app": "PC Remote Touchpad",
         "install_q": "Install PC Remote Touchpad?\n\n"
                      "• Copies itself to this PC and starts automatically when you sign in to Windows\n"
-                     "• Allows it through the firewall so your phone can connect (private networks only)\n"
-                     "  → Click 'Yes' in the administrator prompt that follows",
+                     "• Works even when your phone is on a different Wi-Fi (or on mobile data)",
         "update_q": "Update to the new version? (v{v})\nThe running older version will be closed automatically.",
         "install_fail": "Installation failed: {e}",
-        "fw_declined": "The firewall wasn't allowed, so your phone may not be able to connect.\n"
-                       "You can do it later from the tray icon menu → 'Allow through firewall'.",
         "already": "It's already running. Check the tray icon at the bottom right of the screen.",
         "installed": "Installed! Tap 🖱️ Mouse in Telegram.",
         "started": "Running. Tap 🖱️ Mouse in Telegram to use your phone as a touchpad.",
         "phones": "{n} phone(s) connected",
         "no_phone": "Waiting for a phone",
+        "sig_wait": "Checking the internet connection…",
         "board_ok": "Board: connected (v{fw})",
         "board_none": "Board: not found on USB",
         "board_busy": "Board: settings page is using it (will retry after it closes)",
-        "board_old": "Board: firmware update needed (2.3.0 or later)",
+        "board_old": "Board: firmware update needed (2.4.0 or later)",
         "board_err": "Board: communication failed ({e})",
         "board_wait": "Board: checking…",
-        "no_net": "No network",
-        "no_lan": "No local (router) address (this PC: {d})",
-        "server_err": "Can't open port {p} (used by another program?)",
-        "addr": "Address: {u}",
         "resend": "Notify the board again",
         "copy": "Copy phone link",
-        "firewall": "Allow through firewall (admin)",
-        "netset": "Open network settings (Public → Private)",
+        "newlink": "Make a new link (old links stop working)",
         "autostart": "Start with Windows",
         "logs": "Open log folder",
         "uninstall": "Uninstall",
         "quit": "Quit",
-        "copied": "Link copied. Open it on a phone on the same Wi-Fi.",
-        "public_warn": "This network is set to 'Public', which may block your phone.\n"
-                       "Tray menu → network settings, and switch it to 'Private'.",
-        "old_fw": "The board firmware is outdated. Update it from the settings page (2.3.0 or later).",
-        "uninstall_q": "Uninstall PC Remote Touchpad?\n(Removes autostart, the firewall rule and the install folder)",
-        "fw_ok": "Firewall allowed.",
-        "fw_no": "The firewall wasn't allowed.",
+        "copied": "Link copied. Open it on your phone.",
+        "newlinked": "Made a new link. Old links no longer connect.\nTap 🖱️ Mouse in Telegram again.",
+        "old_fw": "The board firmware is outdated. Update it from the settings page (2.4.0 or later).",
+        "uninstall_q": "Uninstall PC Remote Touchpad?\n(Removes autostart and the install folder)",
     },
 }
 
@@ -139,22 +120,17 @@ class MockInjector:
 
 class State:
     def __init__(self):
-        self.ip = None
         self.board = "wait"          # wait | ok | none | busy | old | err
         self.board_err = ""
         self.board_fw = ""
-        self.board_ip = None
         self.pushed_at = 0
-        self.public_net = False
-        self.ifaces = []             # [(어댑터, IPv4)]
 
 
 class Agent:
     def __init__(self, args, lang):
         self.args = args
+        self.lang = lang
         self.t = T[lang]
-        self.port = args.port
-        self.token = args.token or secrets.token_urlsafe(16)
         self.st = State()
         self.stop = threading.Event()
         self.kick = threading.Event()       # 즉시 다시 알리기
@@ -165,34 +141,34 @@ class Agent:
         else:
             from winput import WinInjector
             inj = WinInjector()
-        self.server = TouchpadServer(inj, self.port, self.token, on_change=self.refresh)
+        self.svc = PadService(Dispatcher(inj), on_change=self.refresh,
+                              ntfy=args.ntfy, pad_url=args.pad_url)
 
     # ---------- 표시 ----------
-    def url(self, host=None):
-        host = host or self.st.ip or "127.0.0.1"
-        return f"http://{host}:{self.port}/?t={self.token}"
+    def url(self):
+        """복사용 링크 (보드에 보내는 링크엔 언어를 안 붙임 — 보드가 봇 언어에 맞춰 붙임)."""
+        u = self.svc.url()
+        return u + "&l=en" if u and self.lang == "en" else u
 
     def status_lines(self):
         t, st = self.t, self.st
-        lines = []
-        if self.server.error:
-            lines.append(t["server_err"].format(p=self.port))
-        elif not st.ip:
-            seen = netutil.describe(st.ifaces) if st.ifaces else ""
-            lines.append(t["no_lan"].format(d=seen) if seen and seen != "-" else t["no_net"])
+        if not self.svc.signal_ok and not self.svc.clients:
+            lines = [t["sig_wait"]]
         else:
-            lines.append(t["phones"].format(n=self.server.clients) if self.server.clients else t["no_phone"])
-        lines.append({
-            "ok": t["board_ok"].format(fw=st.board_fw or "?"),
-            "none": t["board_none"], "busy": t["board_busy"], "old": t["board_old"],
-            "err": t["board_err"].format(e=st.board_err), "wait": t["board_wait"],
-        }[st.board])
+            n = self.svc.clients
+            lines = [t["phones"].format(n=n) if n else t["no_phone"]]
+        if not self.args.no_serial:
+            lines.append({
+                "ok": t["board_ok"].format(fw=st.board_fw or "?"),
+                "none": t["board_none"], "busy": t["board_busy"], "old": t["board_old"],
+                "err": t["board_err"].format(e=st.board_err), "wait": t["board_wait"],
+            }[st.board])
         return lines
 
     def icon_state(self):
-        if self.server.error or self.st.board in ("old", "err"):
+        if self.st.board in ("old", "err") and not self.args.no_serial:
             return "error"
-        if not self.st.ip or self.st.board != "ok":
+        if not self.svc.signal_ok or (self.st.board != "ok" and not self.args.no_serial):
             return "wait"
         return "ok"
 
@@ -221,25 +197,13 @@ class Agent:
     # ---------- 보드 동기화 ----------
     def push(self):
         st = self.st
-        st.ip = netutil.pick_local_ip(st.board_ip, st.ifaces or None)
-        if not st.ip or not self.server.running:
-            if not c3link.find_ports():
-                st.board = "none"
-            self.refresh()
-            return False
-        r = c3link.push(st.ip, self.port, self.token)
+        r = c3link.push(self.svc.url())
         if r.ok:
             st.board, st.board_fw, st.pushed_at = "ok", r.fw or "", time.time()
-            if r.board_ip and r.board_ip != st.board_ip:
-                st.board_ip = r.board_ip
-                better = netutil.pick_local_ip(r.board_ip, st.ifaces or None)
-                if better and better != st.ip:     # 보드와 같은 망 주소로 다시 알림
-                    log.info("switching address %s → %s (board %s)", st.ip, better, r.board_ip)
-                    st.ip = better
-                    r = c3link.push(st.ip, self.port, self.token)
             self.notified.discard("old_fw")
         else:
-            st.board = {"no_board": "none", "busy": "busy", "unknown_cmd": "old"}.get(r.error, "err")
+            st.board = {"no_board": "none", "busy": "busy", "unknown_cmd": "old",
+                        "invalid": "old"}.get(r.error, "err")
             st.board_err = r.error or ""
             if st.board == "old":
                 self.notify("old_fw")
@@ -247,19 +211,10 @@ class Agent:
         return r.ok
 
     def sync_loop(self):
-        if self.args.no_serial:
-            self.st.ifaces = netutil.interfaces()
-            self.st.ip = netutil.pick_local_ip(None, self.st.ifaces)
-            log.info("interfaces: %s → using %s", netutil.describe(self.st.ifaces), self.st.ip)
-            self.refresh()
-            return
         self._next_at = 0.0
         self._backoff = 3
         self._last_wall = time.time()
         self._last_ports = None
-        self._last_ip = None
-        self._last_desc = None
-        self._net_checked_ip = object()
         self._sig = None
         while not self.stop.is_set():
             try:
@@ -267,7 +222,7 @@ class Agent:
             except Exception:                         # 한 번 실패해도 스레드는 계속
                 log.exception("sync error")
                 self._next_at = time.time() + 30
-            sig = (tuple(self.status_lines()), self.st.ip, self.st.public_net, self.icon_state())
+            sig = (tuple(self.status_lines()), self.icon_state())
             if sig != self._sig:
                 self._sig = sig
                 self.refresh()
@@ -285,21 +240,19 @@ class Agent:
         now = time.time()
         resumed = now - self._last_wall > TICK_S * 6        # 절전에서 깨어남
         self._last_wall = now
+        if (not self.args.secret and now - self.svc.link.created > LINK_MAX_AGE_S
+                and not self.svc.clients):
+            log.info("link is %d h old, making a new one", LINK_MAX_AGE_S // 3600)
+            self.svc.new_link()
+            self.kick.set()
+        if self.args.no_serial:
+            self.kick.clear()
+            return
         ports = c3link.find_ports()
-        st.ifaces = netutil.interfaces()
-        desc = netutil.describe(st.ifaces)
-        ip = netutil.pick_local_ip(st.board_ip, st.ifaces)
-        if desc != self._last_desc or ip != self._last_ip:
-            log.info("interfaces: %s → using %s", desc, ip)
-            self._last_desc = desc
         if ports != self._last_ports:
             log.info("board ports: %s", ports or "none")
-        changed = ports != self._last_ports or ip != self._last_ip
-        self._last_ports, self._last_ip = ports, ip
-        st.ip = ip
-        if ip != self._net_checked_ip and IS_WIN and not self.args.mock:
-            self._net_checked_ip = ip
-            threading.Thread(target=self.check_network, daemon=True).start()
+        changed = ports != self._last_ports
+        self._last_ports = ports
         if self.kick.is_set() or resumed or changed or now >= self._next_at:
             self.kick.clear()
             if resumed:
@@ -309,23 +262,10 @@ class Agent:
                 self._next_at, self._backoff = now + RESEND_S, 3
             elif st.board == "old":
                 self._next_at = now + 600
-            elif st.board == "none" or not ip:
+            elif st.board == "none":
                 self._next_at = now + 60                    # 꽂히면 포트 변화로 바로 감지
             else:
                 self._next_at, self._backoff = now + self._backoff, min(self._backoff * 2, 60)
-
-    def check_network(self):
-        import winsys
-        cats = winsys.network_categories()
-        # 폰이 접속할 주소가 있는 어댑터만 봄 (공인 IP 쪽 어댑터가 '공용'인 건 상관없음)
-        mine = [n for n, ip in self.st.ifaces if ip == self.st.ip]
-        rel = [c for n, c in cats if n in mine] or [c for _, c in cats]
-        pub = "Public" in rel
-        self.st.public_net = pub
-        if pub:
-            log.info("network profiles: %s", cats)
-            self.notify("public_warn")
-        self.refresh()
 
     # ---------- 메뉴 동작 ----------
     def do_resend(self, *_):
@@ -336,16 +276,10 @@ class Agent:
         set_clipboard(self.url())
         self.notify("copied", once=False)
 
-    def do_firewall(self, *_):
-        def work():
-            import winsys
-            ok = winsys.add_firewall_rule(self.port)
-            self.notify("fw_ok" if ok else "fw_no", once=False)
-        threading.Thread(target=work, daemon=True).start()
-
-    def do_netset(self, *_):
-        import winsys
-        winsys.open_network_settings()
+    def do_newlink(self, *_):
+        self.svc.new_link()
+        self.kick.set()
+        self.notify("newlinked", once=False)
 
     def do_autostart(self, *_):
         import winsys
@@ -367,7 +301,10 @@ class Agent:
     def quit(self, *_):
         self.stop.set()
         self.kick.set()
-        self.server.stop()
+        try:
+            self.svc.stop()
+        except Exception:
+            pass
         if self.tray:
             self.tray.stop()
 
@@ -382,13 +319,10 @@ class Agent:
                            visible=lambda _: len(self.status_lines()) > i)
         menu = pystray.Menu(
             info(0), info(1),
-            I(lambda _: t["addr"].format(u=f"{self.st.ip}:{self.port}"), None, enabled=False,
-              visible=lambda _: bool(self.st.ip)),
             pystray.Menu.SEPARATOR,
             I(t["resend"], self.do_resend),
-            I(t["copy"], self.do_copy, enabled=lambda _: bool(self.st.ip)),
-            I(t["firewall"], self.do_firewall),
-            I(t["netset"], self.do_netset, visible=lambda _: self.st.public_net),
+            I(t["copy"], self.do_copy),
+            I(t["newlink"], self.do_newlink),
             I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
             I(t["logs"], self.do_logs),
             pystray.Menu.SEPARATOR,
@@ -398,8 +332,8 @@ class Agent:
         self.tray = pystray.Icon(winsys.APP_ID, make_icon("wait"), t["app"], menu)
 
     def run(self):
-        log.info("PC Remote Touchpad v%s starting (port %d)", VERSION, self.port)
-        self.server.start()
+        log.info("PC Remote Touchpad v%s%s starting (signal %s)", VERSION, "" if STABLE else " (experimental)", self.args.ntfy)
+        self.svc.new_link(unb64u(self.args.secret) if self.args.secret else None)
         threading.Thread(target=self.sync_loop, name="sync", daemon=True).start()
         if self.args.no_tray or not IS_WIN:
             if sys.stdout:
@@ -435,14 +369,15 @@ def _thread_excepthook(a):
 def setup_logging(debug=False):
     d = log_dir()
     os.makedirs(d, exist_ok=True)
-    h = logging.handlers.RotatingFileHandler(os.path.join(d, "agent.log"), maxBytes=256 * 1024,
+    h = logging.handlers.RotatingFileHandler(os.path.join(d, "agent.log"), maxBytes=512 * 1024,
                                              backupCount=1, encoding="utf-8")
     handlers = [h]
     if sys.stderr:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.DEBUG if debug else logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("websockets").setLevel(logging.WARNING)
+    for noisy in ("aioice", "aiortc", "asyncio"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     threading.excepthook = _thread_excepthook
 
 
@@ -458,27 +393,36 @@ def run_installer(t):
         log.exception("install failed")
         winsys.msgbox(t["install_fail"].format(e=e), t["app"], winsys.MB_ICONWARN)
         return
-    if not winsys.firewall_rule_exists() or not updating:
-        if not winsys.add_firewall_rule(DEFAULT_PORT, exe):
-            winsys.msgbox(t["fw_declined"], t["app"], winsys.MB_ICONWARN)
     winsys.launch(exe, "--installed")
 
 
 def main():
     p = argparse.ArgumentParser(description="PC Remote Touchpad")
-    p.add_argument("--port", type=int, default=DEFAULT_PORT)
-    p.add_argument("--token", help="고정 토큰 (테스트용)")
+    p.add_argument("--secret", help="고정 링크 비밀값 (base64url, 테스트용)")
+    p.add_argument("--ntfy", default=NTFY, help="신호 서버 (테스트용)")
+    p.add_argument("--pad-url", default=PAD_URL, help="터치패드 페이지 주소 (테스트용)")
     p.add_argument("--mock", action="store_true", help="입력을 넣지 않고 기록만 (테스트용)")
     p.add_argument("--mock-log", help="--mock 기록 파일")
     p.add_argument("--no-tray", action="store_true")
     p.add_argument("--no-serial", action="store_true", help="보드에 알리지 않음 (테스트용)")
     p.add_argument("--no-install", action="store_true", help="설치 없이 그 자리에서 실행")
     p.add_argument("--installed", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--selftest", action="store_true", help="WebRTC·암호 자체 점검 후 종료 (빌드 확인용)")
     p.add_argument("--lang", choices=["ko", "en"])
     p.add_argument("--debug", action="store_true")
     args = p.parse_args()
 
     setup_logging(args.debug)
+    if args.selftest:
+        import rtcpad
+        try:
+            ok = rtcpad.selftest()
+        except Exception:
+            log.exception("selftest failed")
+            ok = False
+        log.info("selftest %s", "OK" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
+
     lang = args.lang
     if not lang:
         if IS_WIN:

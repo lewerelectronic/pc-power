@@ -10,11 +10,13 @@
  * - 버튼을 누른 뒤 결과 확인 전까지 켜기/끄기 재입력 거절 (연타로 부팅 중 꺼지는 것 방지)
  * - 와이파이 또는 텔레그램이 30분 넘게 안 되면 스스로 재시작
  * - 인증서: 코어 내장 Mozilla CA 묶음 → 텔레그램 인증서가 바뀌어도 계속 동작
- * - 폰 터치패드 마우스: PC 프로그램(pc-agent)이 USB로 자기 주소(IP·포트·토큰)를 알려 주면 RAM에만 보관,
+ * - 폰 터치패드 마우스: PC 프로그램(pc-agent)이 USB로 터치패드 링크(GitHub Pages + 비밀값)를 알려 주면 RAM에만 보관,
  *   🖱️ 마우스 버튼을 누르면 그 링크를 답장 (PC가 꺼지거나 10분 넘게 소식 없으면 지움)
+ *   폰↔PC는 WebRTC 직통이라 와이파이가 달라도, 밖에서 모바일 데이터로도 됨 (보드는 링크만 전달)
  * - 펌웨어 업데이트는 수동만 (잘 돌아가는 보드가 저절로 바뀌지 않게, 자동 업데이트 없음):
  *     텔레그램 🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
  *     또는 설정 페이지에서 USB로. 검증된 빌드는 FW_STABLE = true → 버전 뒤에 (stable) 표시
+ *     업데이트 채널: 기본은 안정 버전만. 설정 페이지에서 '실험 버전 받기'를 켜면(exp) ota.json의 "exp" 항목도 봄
  *     새 펌웨어는 5분 안에 텔레그램 연결에 성공해야 확정, 못 하면(또는 재부팅 반복) 이전 버전으로 롤백
  *
 
@@ -27,8 +29,8 @@
  *
  * USB 설정 프로토콜 (115200, 줄 단위)
  *   요청: {"id":1,"cmd":"info|scan|wifi|token|pair|unpair|set|reboot|reset|agent", ...}
- *         set: {"txLow":bool} / {"lang":"ko"|"en"}
- *         agent: {"ip":"192.168.0.10","port":8765,"token":"..."} — PC 프로그램이 주기적으로 보냄
+ *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"exp":bool}
+ *         agent: {"pad":"https://…/pc-power/pad/#k=…"} — PC 프로그램이 주기적으로 보냄
  *                (설정 페이지 사용으로 치지 않음 → 통신 재시작 보류 안 함)
  *   응답: @{"id":1,"ok":true,...}   이벤트: @{"evt":"hello|wifi|paired|pair_expired",...}
  *   '@'로 시작하지 않는 줄은 로그 (영어)
@@ -58,8 +60,8 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.3.4";
-static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
+static const char* FW_VERSION = "2.4.0";
+static const bool FW_STABLE = false;         // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
@@ -113,6 +115,7 @@ HTTPClient http;
 struct Config {
   String ssid, pass, token, bot, owner, ownerName, lang;
   bool txLow = false;
+  bool exp = false;          // 실험 버전도 업데이트 대상으로
 } cfg;
 
 time_t bootEpoch = 0;          // 보드가 켜진 시각 (NTP 맞춘 뒤 계산)
@@ -142,8 +145,8 @@ String pairCode;
 uint32_t pairUntil = 0;
 int pairFails = 0;
 
-// 폰 터치패드: PC 프로그램이 알려 준 주소 (RAM에만, 저장 안 함)
-struct Agent { String ip, token; uint16_t port = 0; uint32_t at = 0; } agent;
+// 폰 터치패드: PC 프로그램이 알려 준 링크 (RAM에만, 저장 안 함)
+struct Agent { String pad; uint32_t at = 0; } agent;
 
 struct Pending { bool active; uint32_t due; bool expectOn; uint32_t offSince; } pending = {false, 0, false, 0};
 struct Confirm { bool active; long long msgId; uint32_t until; char action; } confirmState = {false, 0, 0, 0};
@@ -230,6 +233,7 @@ void loadConfig() {
   cfg.ownerName = prefs.getString("ownerName", "");
   cfg.lang      = prefs.getString("lang", "ko");
   cfg.txLow     = prefs.getBool("txLow", false);
+  cfg.exp       = prefs.getBool("exp", false);
 }
 
 void applyTxPower() {
@@ -399,11 +403,11 @@ void tgSetup() {                          // 토큰 확인 직후 1회
 String helpText() {
   String s = L("아래 버튼으로 PC를 켜고 끌 수 있어요.\n"
                "🟢 켜기 · ⚪ 끄기(확인 후 정상 종료) · 📊 상태 · ⛔ 강제 종료(확인 후 6초 누름)\n"
-               "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요, 같은 와이파이에서)\n"
+               "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요)\n"
                "🔄 업데이트: 새 펌웨어 확인 후 설치 (확인 버튼)",
                "Use the buttons below to control your PC.\n"
                "🟢 Power on · ⚪ Shut down (after confirming) · 📊 Status · ⛔ Force off (after confirming, holds 6 s)\n"
-               "🖱️ Mouse: use your phone as a touchpad (needs the PC app, same Wi-Fi)\n"
+               "🖱️ Mouse: use your phone as a touchpad (needs the PC app)\n"
                "🔄 Update: check for new firmware and install it (with confirmation)");
   return s;
 }
@@ -521,7 +525,7 @@ void askConfirm(char action) {
 // 새 앱 이미지가 자기 검사(텔레그램 연결)를 끝낼 때까지 롤백 대기 상태로 둠 (코어 기본은 즉시 확정)
 extern "C" bool verifyRollbackLater() { return true; }
 
-String fwLabel() { return String("v") + FW_VERSION + (FW_STABLE ? " (stable)" : ""); }
+String fwLabel() { return String("v") + FW_VERSION + (FW_STABLE ? " (stable)" : L(" (실험)", " (experimental)")); }
 
 int verCmp(const String& a, const String& b) {   // "2.10.0" > "2.9.3", "2.3.1.1" > "2.3.1"
   int ia = 0, ib = 0;
@@ -542,6 +546,16 @@ void netSwitch() {
   tls.stop();
 }
 
+bool otaParse(JsonVariantConst d, OtaInfo& info) {
+  info.version = d["version"] | "";
+  info.md5 = d["md5"] | "";
+  info.size = d["size"] | 0;
+  info.stable = d["stable"] | false;
+  info.url = String(OTA_BASE) + (d["file"] | "pcpower-app.bin");
+  return info.version.length() && info.md5.length() == 32 && info.size > 0;
+}
+
+// ota.json 맨 위 = 안정 버전, "exp" = 최신 실험 버전 (실험 버전 받기를 켠 보드만 봄)
 bool otaFetchInfo(OtaInfo& info) {
   if (!WiFi.isConnected()) return false;
   netSwitch();
@@ -552,19 +566,20 @@ bool otaFetchInfo(OtaInfo& info) {
     if (code == 200) {
       JsonDocument d;
       if (!deserializeJson(d, http.getString())) {
-        info.version = d["version"] | "";
-        info.md5 = d["md5"] | "";
-        info.size = d["size"] | 0;
-        info.stable = d["stable"] | false;
-        info.url = String(OTA_BASE) + (d["file"] | "pcpower-app.bin");
-        ok = info.version.length() && info.md5.length() == 32 && info.size > 0;
+        ok = otaParse(d.as<JsonVariantConst>(), info);
+        OtaInfo e;
+        if (cfg.exp && d["exp"].is<JsonObject>() && otaParse(d["exp"].as<JsonVariantConst>(), e) &&
+            (!ok || verCmp(e.version, info.version) > 0)) {
+          info = e;
+          ok = true;
+        }
       }
     } else if (code > 0) {
       http.getString();
     }
   }
   netSwitch();
-  logf("[OTA] check: code %d, latest %s", code, ok ? info.version.c_str() : "?");
+  logf("[OTA] check: code %d, latest %s%s", code, ok ? info.version.c_str() : "?", cfg.exp ? " (experimental channel)" : "");
   return ok;
 }
 
@@ -665,12 +680,16 @@ void otaAsk() {
     return;
   }
   if (verCmp(FW_VERSION, info.version) >= 0) {
-    send(String(L("이미 최신 버전이에요 (", "Already up to date (")) + fwLabel() + ")");
+    String t = String(L("이미 최신 버전이에요 (", "Already up to date (")) + fwLabel() + ")";
+    if (!FW_STABLE && !cfg.exp)
+      t += L("\n실험 버전 받기가 꺼져 있어서 다음 안정 버전부터 받아요.",
+             "\nExperimental updates are off, so the next stable release will be offered.");
+    send(t);
     return;
   }
   otaOffer = info;
   String t = String(L("새 펌웨어가 나왔어요: v", "New firmware: v")) + FW_VERSION + " → v" + info.version +
-             (info.stable ? " (stable)" : "") + "\n" +
+             (info.stable ? " (stable)" : L(" (실험)", " (experimental)")) + "\n" +
              L("업데이트할까요? 1분쯤 원격 켜기가 안 되고, 문제가 생기면 이전 버전으로 돌아와요. (1분 안에 눌러 주세요)",
                "Update now? Remote power-on is unavailable for about a minute, and it rolls back if something goes wrong. (Confirm within 1 minute)");
   if (prefs.getString("otaBad", "") == info.version)
@@ -679,7 +698,7 @@ void otaAsk() {
   if (id) confirmState = {true, id, millis() + CONFIRM_TTL_MS, 'u'};
 }
 
-bool agentFresh() { return agent.at && agent.ip.length() && millis() - agent.at < AGENT_TTL_MS; }
+bool agentFresh() { return agent.at && agent.pad.length() && millis() - agent.at < AGENT_TTL_MS; }
 
 void agentClear() {
   if (agent.at) logf("[Mouse] PC app address cleared");
@@ -699,11 +718,10 @@ void sendMouseLink() {
            "Start 'PC Remote Touchpad' on the PC. If you just started it or signed in, try again in about 10 seconds."));
     return;
   }
-  String url = "http://" + agent.ip + ":" + String(agent.port) + "/?t=" + agent.token;
-  if (en()) url += "&l=en";
+  String url = agent.pad + (en() ? "&l=en" : "&l=ko");
   tgSend(cfg.owner,
-         String(L("🖱️ 링크를 누르면 폰이 터치패드가 돼요 (PC와 같은 와이파이에서만)\n",
-                  "🖱️ Tap the link to use your phone as a touchpad (same Wi-Fi as the PC only)\n")) + url,
+         String(L("🖱️ 링크를 누르면 폰이 터치패드가 돼요 (와이파이가 달라도, 밖에서도 돼요)\n",
+                  "🖱️ Tap the link to use your phone as a touchpad (works on any Wi-Fi or mobile data)\n")) + url,
          nullptr, true);
 }
 
@@ -920,6 +938,7 @@ void cmdInfo(JsonDocument& res) {
   res["pc"] = pcIsOn() ? "on" : "off";
   res["txLow"] = cfg.txLow;
   res["lang"] = cfg.lang;
+  res["exp"] = cfg.exp;
   res["stable"] = FW_STABLE;
   res["otaReady"] = esp_ota_get_next_update_partition(nullptr) != nullptr;   // 원격 업데이트용 두 번째 영역 있음
   const esp_partition_t* run = esp_ota_get_running_partition();
@@ -1059,6 +1078,11 @@ void cmdSet(JsonDocument& req) {
     prefs.putBool("txLow", cfg.txLow);
     applyTxPower();
   }
+  if (req["exp"].is<bool>() && req["exp"].as<bool>() != cfg.exp) {
+    cfg.exp = req["exp"].as<bool>();
+    prefs.putBool("exp", cfg.exp);
+    logf("[Settings] experimental updates: %s", cfg.exp ? "on" : "off");
+  }
   String lang = req["lang"] | "";
   if ((lang == "ko" || lang == "en") && lang != cfg.lang) {
     cfg.lang = lang;
@@ -1071,34 +1095,29 @@ void cmdSet(JsonDocument& req) {
   }
 }
 
-bool privateIp(const IPAddress& a) {
-  return a[0] == 10 || (a[0] == 172 && a[1] >= 16 && a[1] <= 31) || (a[0] == 192 && a[1] == 168);
+// 링크는 https://로 시작하고 공백·따옴표·제어 문자가 없어야 함 (PC 프로그램이 보냄)
+bool padUrlOk(const String& u) {
+  if (u.length() < 20 || u.length() > 300 || !u.startsWith("https://") || u.indexOf('#') < 0) return false;
+  for (size_t i = 0; i < u.length(); i++) {
+    char c = u[i];
+    if (c <= ' ' || c == '"' || c == '<' || c == '>' || c == '\\' || (uint8_t)c >= 0x7F) return false;
+  }
+  return true;
 }
 
 void cmdAgent(JsonDocument& req, JsonDocument& res) {
-  String ip = req["ip"] | "";
-  long port = req["port"] | 0L;
-  String token = req["token"] | "";
-  IPAddress a;
-  bool tokOk = token.length() >= 16 && token.length() <= 64;
-  for (size_t i = 0; tokOk && i < token.length(); i++) {
-    char c = token[i];
-    tokOk = isalnum((unsigned char)c) || c == '-' || c == '_';
-  }
-  if (!a.fromString(ip) || !privateIp(a) || port < 1024 || port > 65535 || !tokOk) {
+  String pad = req["pad"] | "";
+  if (!padUrlOk(pad)) {                 // 예전 PC 프로그램(1.0.x, ip/port/token)도 여기서 거절 → 새 버전 필요
     res["ok"] = false;
     res["error"] = "invalid";
     return;
   }
-  bool changed = !agentFresh() || ip != agent.ip || port != agent.port || token != agent.token;
-  agent.ip = ip;
-  agent.port = (uint16_t)port;
-  agent.token = token;
+  bool changed = !agentFresh() || pad != agent.pad;
+  agent.pad = pad;
   agent.at = millis();
-  if (changed) logf("[Mouse] PC app at %s:%ld", ip.c_str(), port);
+  if (changed) logf("[Mouse] PC app link updated");
   res["fw"] = FW_VERSION;
   res["pc"] = pcIsOn() ? "on" : "off";
-  if (WiFi.isConnected()) res["boardIp"] = WiFi.localIP().toString();   // PC 프로그램이 같은 망 주소를 고르는 데 씀
 }
 
 void handleRequest(const String& line) {

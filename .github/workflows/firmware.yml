@@ -1,13 +1,14 @@
-# 펌웨어 코드를 고쳐서 올리면 자동으로 빌드해서 docs/firmware에 넣고,
-# manifest.json 버전을 펌웨어의 FW_VERSION에 맞춰 줘요.
-# 원격 업데이트(개발자 모드)용으로 앱 이미지(pcpower-app.bin)와 ota.json(버전·크기·MD5)도 같이 올려요.
+# 펌웨어 코드를 고쳐서 올리면 자동으로 빌드해서 docs/firmware에 넣어요 (tools/publish_firmware.py).
+#   FW_STABLE = true  → 안정 채널 (manifest.json, ota.json 맨 위, pcpower-*.bin) + 실험 채널도 같은 파일로
+#   FW_STABLE = false → 실험 채널만 (manifest-exp.json, ota.json의 "exp", pcpower-exp-*.bin)
+# 웹 설치는 NVS(설정)를 건너뛰는 두 조각(boot/main)으로, 원격 업데이트는 앱 이미지 + ota.json(버전·크기·MD5)으로.
 # GitHub Pages는 Settings → Pages → "Deploy from a branch" → main / docs 로 설정해요.
 name: firmware
 
 on:
   push:
     branches: [main]
-    paths: ["firmware/**", "tools/split_factory.py", ".github/workflows/firmware.yml"]
+    paths: ["firmware/**", "tools/split_factory.py", "tools/publish_firmware.py", ".github/workflows/firmware.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,33 +31,12 @@ jobs:
         run: pio run -d firmware
 
       - name: 사이트에 펌웨어 반영
-        run: |
-          cp firmware/.pio/build/pcpower/firmware.factory.bin docs/firmware/pcpower-factory.bin
-          cp firmware/.pio/build/pcpower/firmware.bin docs/firmware/pcpower-app.bin
-          VER=$(grep -oP 'FW_VERSION = "\K[^"]+' firmware/PCPowerSwitch/PCPowerSwitch.ino)
-          STABLE=$(grep -oP 'bool FW_STABLE = \K(true|false)' firmware/PCPowerSwitch/PCPowerSwitch.ino | head -1)
-          python3 - "$VER" "$STABLE" <<'PY'
-          import hashlib, json, sys
-          ver = sys.argv[1]
-          stable = sys.argv[2].strip() == "true"
-          p = "docs/manifest.json"
-          m = json.load(open(p, encoding="utf-8"))
-          m["version"] = ver
-          m["stable"] = stable
-          json.dump(m, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-          app = open("docs/firmware/pcpower-app.bin", "rb").read()
-          ota = {"version": ver, "stable": stable, "file": "pcpower-app.bin", "size": len(app),
-                 "md5": hashlib.md5(app).hexdigest()}
-          json.dump(ota, open("docs/firmware/ota.json", "w", encoding="utf-8"), indent=2)
-          PY
-          sed -i "s/<span id=\"pageVer\">v[^<]*</<span id=\"pageVer\">v$VER</" docs/index.html
-          # 웹 설치가 설정(NVS)을 지우지 않게 factory 이미지를 NVS 앞뒤 두 조각으로 나눠서 manifest에 넣어요
-          python3 tools/split_factory.py docs/firmware/pcpower-factory.bin docs/firmware docs/manifest.json
+        run: python3 tools/publish_firmware.py firmware/.pio/build/pcpower firmware/PCPowerSwitch/PCPowerSwitch.ino docs
 
       - name: 커밋
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/firmware/pcpower-factory.bin docs/firmware/pcpower-boot.bin docs/firmware/pcpower-main.bin docs/firmware/pcpower-app.bin docs/firmware/ota.json docs/manifest.json docs/index.html
+          git add docs/firmware docs/manifest.json docs/manifest-exp.json docs/index.html
           git diff --cached --quiet || git commit -m "펌웨어 빌드 반영"
           git push

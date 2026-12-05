@@ -200,21 +200,26 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <p class="msg info" id="fwFileMsg" data-i18n="fwFileMsg">파일로 직접 연 페이지에서는 펌웨어를 설치할 수 없어요. https 주소로 다시 열어 주세요.</p>
       <p class="hint" data-i18n="fwRecover">설치가 실패하거나 목록에 보드가 안 보이면: USB를 뽑고 보드의 <b>BOOT(B)</b> 버튼을 누른 채로 다시 꽂은 다음 설치를 눌러요.</p>
       <p class="hint" style="margin-bottom:0"><span data-i18n="fwLatestLbl">최신 펌웨어:</span> <b id="fwLatest">—</b></p>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <label class="switch"><input type="checkbox" id="expChk"> <span data-i18n="expLbl">🧪 실험 버전 받기</span> <span class="hint" style="margin:0" data-i18n="expHint">(새 기능을 먼저 써 봐요. 불안정할 수 있어요)</span></label>
+        <p class="hint" style="margin:8px 0 0" data-i18n="expNote">켜면 텔레그램 🔄 업데이트, 위의 USB 설치, PC 프로그램 다운로드가 실험 버전까지 포함해요. 기기와 연결돼 있으면 기기에도 저장돼요. 끄면 다음 안정 버전부터 받아요.</p>
+        <p class="msg info" id="expOldFw" data-i18n="expOldFw">연결된 기기의 펌웨어는 실험 채널을 몰라요. <b>업데이트 준비</b> → <b>펌웨어 설치·업데이트</b>로 실험 버전을 한 번 USB로 설치하면, 그다음부터는 🔄 업데이트로 받을 수 있어요.</p>
+      </div>
     </div>
 
     <div class="card" id="cardAgent">
       <h2><span class="num">🖱</span><span data-i18n="agentTitle">폰 터치패드 (선택)</span> <span class="chip" id="chipAgent">—</span></h2>
-      <p class="hint" data-i18n="agentHint">누워서 폰으로 PC 마우스를 움직여요 (유튜브 클릭·스크롤 정도). 이 PC에 작은 프로그램을 설치하면 텔레그램 <b>🖱️ 마우스</b> 버튼이 터치패드 링크를 보내 줘요. 폰과 PC가 같은 와이파이에 있어야 해요.</p>
-      <div class="row"><a class="btn primary" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe" data-i18n="agentDl">PC 프로그램 다운로드 (윈도우)</a></div>
-      <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b> → 관리자 확인 창 <b>예</b> (방화벽 허용, 개인 네트워크만)</li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요</li></ol>
-      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">보드 펌웨어 2.3.0 이상이 필요해요. 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 주소를 알리지 못해요 (닫으면 자동으로 다시 알려요). 자세한 건 사용 설명서 9장.</p>
+      <p class="hint" data-i18n="agentHint">누워서 폰으로 PC 마우스를 움직여요 (유튜브 클릭·스크롤 정도). 이 PC에 작은 프로그램을 설치하면 텔레그램 <b>🖱️ 마우스</b> 버튼이 터치패드 링크를 보내 줘요. 폰과 PC가 다른 와이파이여도, 밖에서 모바일 데이터로도 연결돼요.</p>
+      <div class="row"><a class="btn primary agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe" data-i18n="agentDl">PC 프로그램 다운로드 (윈도우)</a></div>
+      <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b></li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요 (처음 연결할 때 윈도우 방화벽 창이 뜨면 <b>허용</b>)</li></ol>
+      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">🧪 지금은 실험 버전이에요: 위의 <b>실험 버전 받기</b>를 켜고 펌웨어 2.4.0 이상 + PC 프로그램 1.1.0 이상을 받아 주세요 (안정 버전 1.0.x는 같은 와이파이에서만 돼요). 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 자세한 건 사용 설명서 9장.</p>
     </div>
 
     <div class="card locked" id="cardAdv">
       <h2 data-i18n="advTitle">고급 설정</h2>
       <label class="switch"><input type="checkbox" id="txLowChk" disabled> <span data-i18n="txLow">와이파이 출력 낮추기</span> <span class="hint" style="margin:0" data-i18n="txLowHint">(ESP32-C3 SuperMini에서 연결이 자주 끊길 때)</span></label>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-        <p class="hint" data-i18n="updHint">펌웨어는 직접 할 때만 바뀌어요 (자동 업데이트 없음). 텔레그램 <b>🔄 업데이트</b> 버튼(또는 /update)으로 깃허브에 올라온 새 펌웨어를 원격으로 설치할 수 있어요. 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 저절로 돌아와요. 버전 뒤의 <b>(stable)</b>은 검증된 빌드라는 표시예요. 잘 돌아가고 있으면 그대로 써도 돼요.</p>
+        <p class="hint" data-i18n="updHint">펌웨어는 직접 할 때만 바뀌어요 (자동 업데이트 없음). 텔레그램 <b>🔄 업데이트</b> 버튼(또는 /update)으로 깃허브에 올라온 새 펌웨어를 원격으로 설치할 수 있어요. 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 저절로 돌아와요. 버전 뒤의 <b>(stable)</b>은 검증된 빌드, <b>(실험)</b>은 테스트 중인 빌드예요. 실험 버전은 위 펌웨어 카드의 <b>실험 버전 받기</b>를 켰을 때만 받아요.</p>
         <p class="msg info" id="devNeedUsb" data-i18n="devNeedUsb">이 기기는 원격 업데이트를 지원하지 않는 예전 펌웨어예요. 위의 <b>펌웨어 설치·업데이트</b>로 한 번 업데이트하면 쓸 수 있어요.</p>
       </div>
       <div class="row" style="margin-top:12px">
@@ -351,16 +356,18 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="m-touch">9. 폰 터치패드 (PC 마우스)</h2>
-    <p>침대에서 폰으로 PC 마우스를 움직이는 기능이에요. 유튜브 클릭·스크롤·재생 정도를 생각하면 돼요 (게임용은 아니에요). PC에 작은 프로그램을 설치해야 하고, 폰과 PC가 <b>같은 공유기(와이파이)</b>에 연결돼 있어야 해요. 보드 펌웨어는 <b>2.3.0 이상</b>이어야 해요.</p>
+    <p>🧪 <b>실험 버전 기능이에요.</b> 설정 탭 펌웨어 카드의 <b>실험 버전 받기</b>를 켜고 펌웨어 <b>2.4.0 이상</b>, PC 프로그램 <b>1.1.0 이상</b>을 받아 주세요.</p>
+    <p>침대에서 폰으로 PC 마우스를 움직이는 기능이에요. 유튜브 클릭·스크롤·재생 정도를 생각하면 돼요 (게임용은 아니에요). PC에 작은 프로그램을 설치해야 해요. 폰과 PC가 <b>다른 와이파이여도, 밖에서 모바일 데이터로도</b> 연결돼요.</p>
     <h3>9-1. 설치</h3>
     <ol>
-      <li><a href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">PC 프로그램 다운로드</a> (PCRemoteTouchpad.exe, 윈도우 10/11)</li>
+      <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">PC 프로그램 다운로드</a> (PCRemoteTouchpad.exe, 윈도우 10/11)</li>
       <li>받은 파일을 실행해요. "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b>을 눌러요. 서명이 없는 개인 제작 프로그램이라 뜨는 거예요. 백신이 막으면 예외로 허용해 주세요.</li>
-      <li>"설치할까요?"에 <b>예</b> → 이어서 뜨는 관리자 확인 창에서 <b>예</b>. 폰이 접속할 수 있게 방화벽을 열어요 (이 프로그램, 개인 네트워크만).</li>
+      <li>"설치할까요?"에 <b>예</b>. 예전 버전이 실행 중이면 알아서 끄고 바꿔요.</li>
       <li>화면 오른쪽 아래 트레이에 아이콘이 생기면 끝이에요. 다음부터는 윈도우에 로그인하면 알아서 실행돼요. 꺼 놨다면 시작 메뉴의 <b>PC 원격 터치패드</b>로 다시 켜요.</li>
+      <li>처음 연결할 때 "Windows 보안 경고(방화벽)" 창이 뜨면 <b>허용</b>을 눌러요. 안 눌러도 대부분 연결되지만, 허용하면 더 잘 붙어요.</li>
     </ol>
     <h3>9-2. 쓰기</h3>
-    <p>텔레그램에서 <b>🖱️ 마우스</b>를 누르고, 답장으로 온 링크를 열면 폰이 터치패드가 돼요.</p>
+    <p>텔레그램에서 <b>🖱️ 마우스</b>를 누르고, 답장으로 온 링크를 열면 폰이 터치패드가 돼요. 위쪽에 초록 점과 함께 지연 시간(ms)이 보이면 연결된 거예요.</p>
     <table>
       <tr><th>동작</th><th>하는 일</th></tr>
       <tr><td>한 손가락으로 밀기</td><td>커서 이동 (빨리 밀수록 멀리 가요)</td></tr>
@@ -374,7 +381,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>⚙︎에서 커서 감도·가속·스크롤 속도·스크롤 방향을 바꿀 수 있어요.</li>
       <li>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.</li>
-      <li>링크는 PC 프로그램이 다시 시작될 때마다(PC 재부팅 포함) 바뀌어요. "링크가 만료됐어요"가 뜨면 🖱️ 마우스를 다시 눌러요.</li>
+      <li>링크는 PC 프로그램이 다시 시작될 때마다(PC 재부팅 포함), 그리고 12시간마다 바뀌어요. "PC가 응답하지 않아요"가 뜨면 🖱️ 마우스를 다시 눌러요.</li>
+      <li>연결 방식: 처음 연결할 때만 연결 정보를 암호화해서 ntfy.sh(무료 알림 서비스)로 주고받고, 그다음은 폰과 PC가 직접 연결돼요 (WebRTC). 마우스 움직임은 어떤 서버도 거치지 않아요.</li>
       <li>윈도우 잠금 화면, 관리자 권한 창(UAC 확인 창, 관리자로 실행한 프로그램)은 조작할 수 없어요.</li>
       <li>텔레그램 안에서 열린 화면에서 제스처가 잘 안 먹으면 ⋮ → <b>브라우저에서 열기</b>로 크롬에서 열어요.</li>
     </ul>
@@ -382,18 +390,19 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <table>
       <tr><th>증상</th><th>확인할 것</th></tr>
       <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>트레이 아이콘이 있는지 확인해요. 없으면 시작 메뉴에서 <b>PC 원격 터치패드</b>를 켜요. 방금 켰다면 10초쯤 뒤에 다시 눌러요.</td></tr>
-      <tr><td>링크를 열었는데 연결이 안 돼요</td><td>폰이 모바일 데이터가 아니라 <b>PC와 같은 와이파이</b>인지 확인해요. 윈도우 네트워크가 "공용"이면 "개인"으로 바꿔요 (트레이 아이콘이 알려 줘요). 방화벽 허용을 거절했다면 트레이 메뉴 → <b>방화벽 허용</b>. 그래도 안 되면 공유기의 <b>AP 격리(무선 격리)</b> 때문일 수 있어요. 원룸·카페 공유기에서 기기끼리 통신을 막는 설정이라, 이 경우엔 쓸 수 없어요.</td></tr>
-      <tr><td>트레이: "공유기 안 주소 없음"</td><td>PC 랜선이 공유기가 아니라 벽 랜포트에 바로 꽂혀 있어서 공인 IP를 받은 경우예요. 폰·보드와 같은 망이 아니라서 접속이 안 돼요. PC 랜선을 공유기 LAN 포트로 옮기거나, PC에 랜포트가 하나 더 있으면 공유기 LAN 포트와 이어 주세요 (인터넷은 벽 쪽 그대로 써요).</td></tr>
+      <tr><td>"PC가 응답하지 않아요"</td><td>PC와 PC 프로그램이 켜져 있는지 확인해요. 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. 링크가 오래됐을 수 있으니 🖱️ 마우스를 다시 눌러요.</td></tr>
+      <tr><td>"PC는 찾았는데 직통 연결이 안 돼요"</td><td>양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이, 일부 모바일 데이터). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 다시 해 봐요. 윈도우 방화벽 창에서 <b>허용</b>했는지도 확인해요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
+      <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
       <tr><td>트레이: "보드: USB에서 못 찾음"</td><td>보드가 PC USB에 꽂혀 있는지 확인해요.</td></tr>
       <tr><td>트레이: "설정 페이지가 사용 중"</td><td>이 설정 페이지를 닫으면 자동으로 다시 알려요.</td></tr>
-      <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 펌웨어를 업데이트해요 (2.3.0 이상).</td></tr>
+      <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 <b>실험 버전 받기</b>를 켜고 펌웨어를 업데이트해요 (2.4.0 이상).</td></tr>
       <tr><td>커서가 너무 느리거나 빨라요</td><td>⚙︎에서 감도를 조절해요. 윈도우 마우스 설정의 "포인터 정확도 향상"도 영향을 줘요.</td></tr>
     </table>
     <h3>9-4. 보안·제거</h3>
     <ul>
-      <li>링크에는 PC 프로그램이 켜질 때마다 새로 만드는 비밀 토큰이 들어 있어요. 토큰이 틀리거나 공유기 안(내부망) 주소가 아니면 접속을 거절해요. 링크는 등록된 텔레그램 계정에만 보내져요.</li>
-      <li>공유기 안에서만 쓰는 기능이라 통신은 암호화되지 않은 http예요. 여러 집이 같은 와이파이를 같이 쓰는 곳이라면 안 쓸 때 트레이 메뉴에서 <b>종료</b>해 두는 게 좋아요.</li>
-      <li>제거: 트레이 아이콘 → <b>제거</b> (자동 실행·방화벽 규칙·시작 메뉴·설치 폴더를 지워요).</li>
+      <li>링크에는 PC 프로그램이 새로 만드는 비밀값이 들어 있어요 (켜질 때마다, 12시간마다). 링크는 등록된 텔레그램 계정에만 보내져요. 링크가 있으면 어디서든 마우스를 움직일 수 있으니 다른 사람에게 보내지 마세요. 걱정되면 트레이 메뉴 → <b>새 링크 만들기</b>로 예전 링크를 끊어요.</li>
+      <li>연결 정보는 링크의 비밀값으로 암호화(AES-GCM)해서 주고받아서 ntfy.sh도 내용을 볼 수 없어요. 직통 연결은 WebRTC 기본 암호화(DTLS)로 보호돼요.</li>
+      <li>제거: 트레이 아이콘 → <b>제거</b> (자동 실행·시작 메뉴·설치 폴더를 지워요. 예전 버전이 만든 방화벽 규칙이 있으면 같이 지워요).</li>
     </ul>
 
     <h2 id="m-trouble">10. 문제 해결</h2>
@@ -425,6 +434,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li><b>텔레그램으로 업데이트</b>: <b>🔄 업데이트</b> 버튼(또는 <b>/update</b>)을 누르면 새 펌웨어가 있는지 확인하고, 확인 버튼을 누르면 바로 설치해요. 1분쯤 원격 켜기가 안 되고, 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 돌아와요.</li>
       <li><b>자동 업데이트는 없어요</b>: 잘 돌아가는 보드가 예상치 못하게 바뀌지 않도록, 펌웨어는 직접 업데이트할 때만 바뀌어요. 버전 뒤에 <b>(stable)</b>이 붙은 건 검증된 빌드예요. 잘 돌아가고 있으면 그대로 써도 돼요.</li>
+      <li><b>실험 버전 받기</b>: 설정 탭 펌웨어 카드의 스위치를 켜면 🔄 업데이트·USB 설치·PC 프로그램 다운로드가 테스트 중인 실험 버전까지 포함해요. 실험 버전은 버전 뒤에 <b>(실험)</b>이 붙어요. 끄면 다음 안정 버전부터 받아요 (이미 설치된 실험 버전은 그대로). 실험 채널을 모르는 예전 펌웨어(2.3.x)는 실험 버전을 한 번 USB로 설치해야 해요.</li>
       <li><b>USB로 업데이트</b>: 설정 탭 → 펌웨어 설치·업데이트. 이미 연결돼 있으면 "업데이트 준비"를 먼저 눌러요. "기기 지우기"는 체크하지 마세요. 설정은 그대로 남아요.</li>
       <li><b>다른 휴대폰으로 바꾸기</b>: 3단계 등록 QR을 다시 만들어 새 휴대폰으로 찍으면 돼요.</li>
       <li><b>이사·공유기 변경</b>: 1단계에서 새 와이파이로 연결하면 돼요.</li>
@@ -571,16 +581,18 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="e-touch">9. Phone touchpad (PC mouse)</h2>
-    <p>Move the PC's mouse from your phone while you're in bed — think YouTube-level clicking, scrolling and playback (not for gaming). It needs a small program on the PC, and your phone and PC must be on the <b>same router (Wi-Fi)</b>. Board firmware must be <b>2.3.0 or later</b>.</p>
+    <p>🧪 <b>This is an experimental feature.</b> Turn on <b>Get experimental versions</b> in the firmware card on the Settings tab, then get firmware <b>2.4.0 or later</b> and PC app <b>1.1.0 or later</b>.</p>
+    <p>Move the PC's mouse from your phone while you're in bed — think YouTube-level clicking, scrolling and playback (not for gaming). It needs a small program on the PC. It works <b>even on a different Wi-Fi, or outside on mobile data</b>.</p>
     <h3>9-1. Install</h3>
     <ol>
-      <li><a href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">Download the PC app</a> (PCRemoteTouchpad.exe, Windows 10/11)</li>
+      <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">Download the PC app</a> (PCRemoteTouchpad.exe, Windows 10/11)</li>
       <li>Run the downloaded file. If "Windows protected your PC" appears, click <b>More info → Run anyway</b>. It appears because this is an unsigned, self-made program. If your antivirus blocks it, allow it as an exception.</li>
-      <li>Answer <b>Yes</b> to "Install?", then <b>Yes</b> in the administrator prompt. This opens the firewall so your phone can connect (this program only, private networks only).</li>
+      <li>Answer <b>Yes</b> to "Install?". If an older version is running, it's closed and replaced automatically.</li>
       <li>When an icon appears in the tray at the bottom right, you're done. From then on it starts when you sign in to Windows. If you quit it, start <b>PC Remote Touchpad</b> from the Start menu.</li>
+      <li>If a "Windows Security Alert" (firewall) window appears on the first connection, click <b>Allow</b>. It usually connects either way, but allowing it helps.</li>
     </ol>
     <h3>9-2. Use</h3>
-    <p>Tap <b>🖱️ Mouse</b> in Telegram and open the link in the reply. Your phone becomes a touchpad.</p>
+    <p>Tap <b>🖱️ Mouse</b> in Telegram and open the link in the reply. Your phone becomes a touchpad. A green dot with a latency (ms) at the top means it's connected.</p>
     <table>
       <tr><th>Gesture</th><th>What it does</th></tr>
       <tr><td>Slide one finger</td><td>Move the pointer (faster swipes go farther)</td></tr>
@@ -594,7 +606,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>Use ⚙︎ to change pointer speed, acceleration, scroll speed and scroll direction.</li>
       <li>The connection drops when your phone screen turns off and resumes when it's back on.</li>
-      <li>The link changes every time the PC app restarts (including PC reboots). If you see "This link has expired", tap 🖱️ Mouse again.</li>
+      <li>The link changes every time the PC app restarts (including PC reboots) and every 12 hours. If you see "Your PC isn't answering", tap 🖱️ Mouse again.</li>
+      <li>How it connects: only for the first moment, connection details are encrypted and exchanged through ntfy.sh (a free notification service); after that your phone and PC connect directly (WebRTC). Mouse movements never pass through a server.</li>
       <li>The Windows lock screen and admin windows (UAC prompts, programs run as administrator) can't be controlled.</li>
       <li>If gestures don't work well inside Telegram's browser, use ⋮ → <b>Open in browser</b> to open it in Chrome.</li>
     </ul>
@@ -602,18 +615,19 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <table>
       <tr><th>Symptom</th><th>What to check</th></tr>
       <tr><td>"The PC app isn't running"</td><td>Check for the tray icon. If it's missing, start <b>PC Remote Touchpad</b> from the Start menu. If you just started it, try again in about 10 seconds.</td></tr>
-      <tr><td>The link opens but never connects</td><td>Make sure the phone is on the <b>same Wi-Fi as the PC</b>, not mobile data. If the Windows network is set to "Public", change it to "Private" (the tray icon warns you). If you declined the firewall prompt, use tray menu → <b>Allow through firewall</b>. If it still fails, the router may use <b>AP / client isolation</b>, which blocks devices from talking to each other (common in shared buildings and cafés); in that case this feature can't work.</td></tr>
-      <tr><td>Tray: "No local (router) address"</td><td>The PC's cable goes straight into the wall jack instead of your router, so it gets a public IP and isn't on the same network as your phone and the board. Move the PC's cable to a LAN port on the router, or if the PC has a second network port, connect that one to the router (internet keeps using the wall jack).</td></tr>
+      <tr><td>"Your PC isn't answering"</td><td>Make sure the PC and the PC app are running. If the tray says "Checking the internet connection…", check the PC's internet. The link may be old, so tap 🖱️ Mouse again.</td></tr>
+      <tr><td>"Found your PC, but a direct connection couldn't be made"</td><td>Both networks block direct connections (some office/school Wi-Fi, some mobile carriers). Switch the phone between Wi-Fi and mobile data and try again. Also check that you clicked <b>Allow</b> in the Windows firewall window. Since no relay server is used, it may not work on such networks.</td></tr>
+      <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
       <tr><td>Tray: "Board: not found on USB"</td><td>Check that the board is plugged into the PC's USB.</td></tr>
       <tr><td>Tray: "settings page is using it"</td><td>Close this settings page and it retries automatically.</td></tr>
-      <tr><td>Tray: "firmware update needed"</td><td>Update the firmware from the Settings tab (2.3.0 or later).</td></tr>
+      <tr><td>Tray: "firmware update needed"</td><td>Turn on <b>Get experimental versions</b> on the Settings tab and update the firmware (2.4.0 or later).</td></tr>
       <tr><td>The pointer is too slow or fast</td><td>Adjust the speed under ⚙︎. Windows' "Enhance pointer precision" mouse setting also affects it.</td></tr>
     </table>
     <h3>9-4. Security and removal</h3>
     <ul>
-      <li>The link contains a secret token that's newly generated every time the PC app starts. Connections with a wrong token, or from outside your router's local network, are refused. The link is only sent to the registered Telegram account.</li>
-      <li>Because it only works inside your router's network, traffic is unencrypted http. If several households share the same Wi-Fi, quit it from the tray menu when you're not using it.</li>
-      <li>To remove it: tray icon → <b>Uninstall</b> (removes autostart, the firewall rule, the Start menu entry and the install folder).</li>
+      <li>The link contains a secret the PC app generates (at every start and every 12 hours). It's only sent to the registered Telegram account. Anyone with the link can move your mouse from anywhere, so don't share it. If you're worried, use tray menu → <b>Make a new link</b> to cut off old links.</li>
+      <li>Connection details are encrypted (AES-GCM) with the link's secret, so ntfy.sh can't read them. The direct connection is protected by WebRTC's built-in encryption (DTLS).</li>
+      <li>To remove it: tray icon → <b>Uninstall</b> (removes autostart, the Start menu entry and the install folder, plus the firewall rule made by older versions, if any).</li>
     </ul>
 
     <h2 id="e-trouble">10. Troubleshooting</h2>
@@ -645,6 +659,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li><b>Update from Telegram</b>: tap <b>🔄 Update</b> (or send <b>/update</b>) to check for new firmware, then tap confirm to install it right away. Remote power-on is unavailable for about a minute, and if the new firmware can't reach Telegram within 5 minutes it rolls back.</li>
       <li><b>No auto-update</b>: so a working module never changes unexpectedly, firmware only changes when you update it yourself. <b>(stable)</b> after a version marks a verified build; if yours works fine, you can keep using it.</li>
+      <li><b>Get experimental versions</b>: turn on the switch in the firmware card on the Settings tab, and 🔄 Update, USB install and the PC app download include experimental builds under test. They show <b>(experimental)</b> after the version. Turn it off to wait for the next stable release (an installed experimental build stays). Older firmware (2.3.x) doesn't know the experimental channel, so install an experimental build over USB once.</li>
       <li><b>Update over USB</b>: Settings tab → Install / update firmware. If connected, click "Prepare update" first. Don't tick "Erase device"; your settings stay.</li>
       <li><b>New phone</b>: create a new registration QR in step 3 and scan it with the new phone.</li>
       <li><b>Moving or new router</b>: connect to the new Wi-Fi in step 1.</li>
@@ -957,15 +972,18 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     fwRecover: 'If the install fails or the board isn\'t listed: unplug the USB, hold the board\'s <b>BOOT (B)</b> button while plugging it back in, then click install.',
     fwLatestLbl: 'Latest firmware:',
     advTitle: 'Advanced', txLow: 'Lower Wi-Fi transmit power', txLowHint: '(if an ESP32-C3 SuperMini keeps dropping)',
-    updHint: 'Firmware only changes when you update it yourself (no auto-update). The <b>🔄 Update</b> button (or /update) in Telegram installs new firmware published on GitHub remotely. If the new firmware can\'t reach Telegram within 5 minutes, it rolls back to the previous version by itself. <b>(stable)</b> after a version marks a verified build; if your module works fine, you can keep using it.',
+    updHint: 'Firmware only changes when you update it yourself (no auto-update). The <b>🔄 Update</b> button (or /update) in Telegram installs new firmware published on GitHub remotely. If the new firmware can\'t reach Telegram within 5 minutes, it rolls back to the previous version by itself. <b>(stable)</b> after a version marks a verified build, <b>(experimental)</b> a build under test. Experimental builds are only offered when <b>Get experimental versions</b> is on in the firmware card above.',
     devNeedUsb: 'This module runs older firmware without remote-update support. Update it once with <b>Install / update firmware</b> above to use it.',
     unpair: 'Unregister', reboot: 'Restart module', reset: 'Factory reset', logs: 'Show module log',
     footer: 'PC Remote Power settings',
     agentTitle: 'Phone touchpad (optional)',
-    agentHint: 'Move the PC\'s mouse from your phone while lying down (YouTube-level clicking and scrolling). Install a small program on this PC and the Telegram <b>🖱️ Mouse</b> button sends you a touchpad link. Your phone and PC must be on the same Wi-Fi.',
+    agentHint: 'Move the PC\'s mouse from your phone while lying down (YouTube-level clicking and scrolling). Install a small program on this PC and the Telegram <b>🖱️ Mouse</b> button sends you a touchpad link. Works even on a different Wi-Fi or on mobile data.',
     agentDl: 'Download the PC app (Windows)',
-    agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b> → administrator prompt <b>Yes</b> (firewall rule, private networks only)</li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram</li>',
-    agentNote: 'Requires board firmware 2.3.0 or later. While this page is connected to the module, the PC app can\'t send its address to the board (it retries automatically after you close the page). See chapter 9 of the user guide.',
+    agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b></li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram (if a Windows firewall window appears on the first connection, click <b>Allow</b>)</li>',
+    agentNote: '🧪 Experimental for now: turn on <b>Get experimental versions</b> above and get firmware 2.4.0+ and PC app 1.1.0+ (stable 1.0.x only works on the same Wi-Fi). While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). See chapter 9 of the user guide.',
+    expLbl: '🧪 Get experimental versions', expHint: '(try new features first; they may be unstable)',
+    expNote: 'When on, Telegram 🔄 Update, the USB install above and the PC app download include experimental builds. If the module is connected, it\'s saved on the module too. Turn it off to wait for the next stable release.',
+    expOldFw: 'The connected module\'s firmware doesn\'t know the experimental channel. Install an experimental build over USB once with <b>Prepare update</b> → <b>Install / update firmware</b>; after that you can get them with 🔄 Update.',
   };
   const KO = {};
   document.querySelectorAll('[data-i18n]').forEach((el) => { KO[el.dataset.i18n] = el.innerHTML; });
@@ -1009,7 +1027,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       unpairConfirm: '등록을 해제할까요? 다시 등록하기 전까지 텔레그램으로 PC를 켤 수 없어요.',
       resetConfirm: '와이파이, 봇, 등록 정보를 모두 지울까요? 되돌릴 수 없어요.',
       docTitle: 'PC 원격 전원 · 설정',
-      agentOn: 'PC 프로그램 실행 중', agentOff: 'PC 프로그램 감지 안 됨', agentOldFw: '펌웨어 2.3.0 필요',
+      agentOn: 'PC 프로그램 실행 중', agentOff: 'PC 프로그램 감지 안 됨', agentOldFw: '펌웨어 2.3.0 필요', agentNeedExp: '펌웨어 2.4.0 필요', expTag: '(실험)',
     },
     en: {
       pillOn: 'Connected', pillOff: 'Not connected', chipIdle: 'Not connected',
@@ -1047,7 +1065,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       unpairConfirm: 'Unregister? You won\'t be able to turn the PC on from Telegram until you register again.',
       resetConfirm: 'Erase Wi-Fi, bot and registration? This can\'t be undone.',
       docTitle: 'PC Remote Power · Settings',
-      agentOn: 'PC app running', agentOff: 'PC app not detected', agentOldFw: 'Needs firmware 2.3.0',
+      agentOn: 'PC app running', agentOff: 'PC app not detected', agentOldFw: 'Needs firmware 2.3.0', agentNeedExp: 'Needs firmware 2.4.0', expTag: '(experimental)',
     },
   };
 
@@ -1076,6 +1094,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('buildKo').classList.toggle('hidden', l !== 'ko');
     $('buildEn').classList.toggle('hidden', l !== 'en');
     $('showPassBtn').textContent = $('passInput').type === 'password' ? t('show') : t('hide');
+    showLatest();
     refreshTexts();
   }
   $('langKo').onclick = () => applyLang('ko');
@@ -1105,7 +1124,37 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   window.addEventListener('hashchange', routeHash);
   routeHash();
 
-  fetch('manifest.json').then((r) => r.json()).then((m) => { $('fwLatest').textContent = 'v' + m.version + (m.stable ? ' (stable)' : ''); }).catch(() => {});
+  // ---------- 업데이트 채널 (안정 / 실험) ----------
+  // 실험 버전 받기: 페이지(USB 설치·PC 프로그램 다운로드)는 이 브라우저에 저장, 기기와 연결돼 있으면 기기(🔄 업데이트)에도 저장
+  const AGENT_URL = {
+    stable: 'https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe',
+    exp: 'https://github.com/lewerelectronic/pc-power/releases/download/pc-agent-exp/PCRemoteTouchpad.exe',
+  };
+  let expOn = false;
+  try { expOn = localStorage.getItem('pcpower.exp') === '1'; } catch (e) {}
+  const fwText = (r) => 'v' + r.fw + (r.stable ? ' (stable)' : (r.exp !== undefined ? ' ' + t('expTag') : ''));
+  let latestMan = null;
+  function showLatest() {
+    if (latestMan) $('fwLatest').textContent = 'v' + latestMan.version + (latestMan.stable ? ' (stable)' : ' ' + t('expTag'));
+  }
+  function applyChannel() {
+    $('expChk').checked = expOn;
+    const man = expOn ? 'manifest-exp.json' : 'manifest.json';
+    const btn = document.querySelector('esp-web-install-button');
+    if (btn) btn.setAttribute('manifest', man);
+    document.querySelectorAll('a.agentDl').forEach((a) => { a.href = expOn ? AGENT_URL.exp : AGENT_URL.stable; });
+    $('expOldFw').classList.toggle('show', !!(info && expOn && info.exp === undefined));
+    fetch(man, { cache: 'no-store' }).then((r) => r.json()).then((m) => { latestMan = m; showLatest(); }).catch(() => {});
+  }
+  $('expChk').onchange = async () => {
+    expOn = $('expChk').checked;
+    try { localStorage.setItem('pcpower.exp', expOn ? '1' : '0'); } catch (e) {}
+    applyChannel();
+    if (info && info.exp !== undefined) {
+      try { await send('set', { exp: expOn }); info.exp = expOn; } catch (e) {}
+    }
+    if (info) refreshTexts();
+  };
 
   // ---------- 메시지 ----------
   function say(id, text, kind) {
@@ -1263,6 +1312,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
         'pairBtn', 'txLowChk', 'unpairBtn', 'rebootBtn', 'resetBtn'], true);
       ['wifiMsg', 'botMsg', 'pairMsg'].forEach(clearMsg);
       $('devNeedUsb').classList.remove('show');
+      $('expOldFw').classList.remove('show');
       $('pairBox').classList.add('hidden');
       $('passInput').value = '';
       $('tokenInput').value = '';
@@ -1294,7 +1344,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       return;
     }
     const r = info, w = r.wifi || {}, g = r.tg || {};
-    $('chipStatus').textContent = 'v' + r.fw + (r.stable ? ' (stable)' : '');
+    $('chipStatus').textContent = fwText(r);
     $('chipStatus').className = 'chip ok';
     $('sPc').textContent = r.pc === 'on' ? t('pcOn') : t('pcOff');
     $('sWifi').textContent = w.connected ? `${w.ssid} (${w.rssi} dBm)` : (w.configured ? t('wifiOffline', { ssid: w.ssid }) : t('notSet'));
@@ -1306,7 +1356,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     }
     $('sBot').textContent = bot;
     $('sOwner').textContent = g.owner ? (g.ownerName || t('ownerYes')) : t('ownerNeed');
-    $('sFw').textContent = 'v' + r.fw + (r.stable ? ' (stable)' : '');
+    $('sFw').textContent = fwText(r);
     const botOk = g.configured && !g.blocked && !!g.bot;
     chip('chipWifi', !!w.connected, t('done'));
     chip('chipBot', botOk, '@' + (g.bot || ''));
@@ -1315,6 +1365,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('pairBtn').textContent = g.owner ? t('pairAgain') : t('pairBtn');
     const ag = $('chipAgent');
     if (r.agent === undefined) { ag.textContent = t('agentOldFw'); ag.className = 'chip need'; }
+    else if (expOn && r.exp === undefined) { ag.textContent = t('agentNeedExp'); ag.className = 'chip need'; }
     else { ag.textContent = r.agent ? t('agentOn') : t('agentOff'); ag.className = 'chip' + (r.agent ? ' ok' : ''); }
   }
 
@@ -1348,6 +1399,12 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('pairBtn').disabled = !(botOk && w.connected);
 
     $('cardAdv').classList.remove('locked');
+    if (r.exp !== undefined && !!r.exp !== expOn) {     // 기기에 저장된 값이 기준
+      expOn = !!r.exp;
+      try { localStorage.setItem('pcpower.exp', expOn ? '1' : '0'); } catch (e) {}
+      applyChannel();
+    }
+    $('expOldFw').classList.toggle('show', expOn && r.exp === undefined);
     $('txLowChk').checked = !!r.txLow;
     setDisabled(['txLowChk', 'rebootBtn', 'resetBtn'], false);
     const otaOk = r.otaReady === true;   // 원격 업데이트가 없는 예전 펌웨어엔 이 값이 없음
@@ -1522,6 +1579,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   $('refreshBtn').onclick = refreshInfo;
 
   applyLang(lang);
+  applyChannel();
 })();
 </script>
 </body>

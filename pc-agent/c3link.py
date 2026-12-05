@@ -1,9 +1,10 @@
-"""보드(ESP32-C3)에 이 PC의 터치패드 주소를 USB 시리얼로 알려 주기.
+"""보드(ESP32-C3)에 폰 터치패드 링크를 USB 시리얼로 알려 주기.
 
 - 포트는 잠깐만 열고(한 줄 보내고 응답 읽고) 바로 닫음 → 설정 페이지(Web Serial)와 안 부딪힘
 - DTR/RTS를 꺼 둔 채로 열어서 C3(USB Serial/JTAG)가 리셋되지 않게 함
-- 보내는 것: {"id":N,"cmd":"agent","ip":"...","port":P,"token":"..."}
-- 응답: @{"id":N,"ok":true,"fw":"2.3.0","pc":"on","boardIp":"192.168.0.23"}
+- 보내는 것: {"id":N,"cmd":"agent","pad":"https://…/pc-power/pad/#k=…"}
+- 응답: @{"id":N,"ok":true,"fw":"2.4.0","pc":"on"}
+  (2.4.0보다 예전 펌웨어는 "invalid"로 거절 → 펌웨어 업데이트 필요)
 """
 import json
 import logging
@@ -32,11 +33,11 @@ class PushResult:
 _req_id = int(time.time()) % 100000
 
 
-def push_one(device, ip, port, token, timeout=2.5, serial_factory=serial.Serial):
+def push_one(device, pad, timeout=2.5, serial_factory=serial.Serial):
     global _req_id
     _req_id += 1
     rid = _req_id
-    line = json.dumps({"id": rid, "cmd": "agent", "ip": ip, "port": port, "token": token},
+    line = json.dumps({"id": rid, "cmd": "agent", "pad": pad},
                       separators=(",", ":")) + "\n"
     s = serial_factory()
     s.port = device
@@ -86,19 +87,19 @@ def push_one(device, ip, port, token, timeout=2.5, serial_factory=serial.Serial)
             pass
 
 
-def push(ip, port, token):
+def push(pad):
     """연결된 모든 C3에 보내고, 하나라도 성공하면 그 결과를 돌려줌."""
     devices = find_ports()
     if not devices:
         return PushResult(False, None, "no_board")
     errors = []
     for d in devices:
-        r = push_one(d, ip, port, token)
+        r = push_one(d, pad)
         log.info("push %s → %s", d, r)
         if r.ok:
             return r
         errors.append(r)
-    for want in ("unknown_cmd", "busy"):          # 사용자에게 알려 줄 만한 이유 우선
+    for want in ("unknown_cmd", "invalid", "busy"):          # 사용자에게 알려 줄 만한 이유 우선
         for r in errors:
             if r.error == want:
                 return r

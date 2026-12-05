@@ -1,4 +1,4 @@
-"""윈도우 시스템 연동: 중복 실행 방지, 설치(복사·자동 실행), 방화벽, 메시지 상자."""
+"""윈도우 시스템 연동: 중복 실행 방지, 설치(복사·자동 실행), 메시지 상자."""
 import ctypes
 import logging
 import os
@@ -139,7 +139,7 @@ def set_autostart(on, exe=None):
                 pass
 
 
-# ---------- 방화벽 (개인 네트워크, 이 프로그램 + 이 포트만) ----------
+# ---------- 방화벽: 예전 버전(1.0.x, 와이파이 직결)이 만든 규칙 정리용 ----------
 def firewall_rule_exists():
     try:
         r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE_NAME}"],
@@ -149,58 +149,13 @@ def firewall_rule_exists():
         return False
 
 
-def _run_elevated_cmd(cmdline, wait_s=30):
-    """UAC 확인 창을 띄워 관리자 권한으로 cmd 실행. 사용자가 거절하면 False."""
-    rc = shell32.ShellExecuteW(None, "runas", "cmd.exe", "/c " + cmdline, None, 0)
-    if not rc or rc <= 32:
-        return False
-    end = time.time() + wait_s
-    while time.time() < end:
-        time.sleep(1)
-        if firewall_rule_exists():
-            return True
-    return False
-
-
-def add_firewall_rule(port, exe=None):
-    exe = exe or (installed_exe() if frozen() else current_exe())
-    base = 'netsh advfirewall firewall'
-    cmd = (f'{base} delete rule name="{RULE_NAME}" >nul 2>&1 & '
-           f'{base} add rule name="{RULE_NAME}" dir=in action=allow protocol=TCP '
-           f'localport={port} program="{exe}" profile=private')
-    ok = _run_elevated_cmd(cmd)
-    log.info("firewall rule %s", "added" if ok else "not added")
-    return ok
-
-
 def remove_firewall_rule():
+    """규칙이 남아 있을 때만 관리자 확인 창을 띄워 지움 (제거할 때)."""
     if not firewall_rule_exists():
         return True
     rc = shell32.ShellExecuteW(None, "runas", "cmd.exe",
                                f'/c netsh advfirewall firewall delete rule name="{RULE_NAME}"', None, 0)
     return bool(rc) and rc > 32
-
-
-# ---------- 네트워크 종류 (공용이면 폰에서 접속 안 될 수 있음) ----------
-def network_categories():
-    """[(어댑터 이름, 'Public'|'Private'|'DomainAuthenticated')]  실패하면 []."""
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "Get-NetConnectionProfile | ForEach-Object { $_.InterfaceAlias + '|' + $_.NetworkCategory }"],
-            capture_output=True, text=True, creationflags=CREATE_NO_WINDOW, timeout=15)
-        out = []
-        for line in r.stdout.splitlines():
-            if "|" in line:
-                n, c = line.rsplit("|", 1)
-                out.append((n.strip(), c.strip()))
-        return out
-    except Exception:
-        return []
-
-
-def open_network_settings():
-    os.startfile("ms-settings:network-status")
 
 
 def open_folder(path):
@@ -253,7 +208,7 @@ def launch(exe, *args):
 
 
 def uninstall_later():
-    """자동 실행·방화벽 규칙 제거 후, 이 프로그램이 끝나면 설치 폴더를 지움."""
+    """자동 실행(+예전 방화벽 규칙) 제거 후, 이 프로그램이 끝나면 설치 폴더를 지움."""
     set_autostart(False)
     remove_firewall_rule()
     for k in (True, False):

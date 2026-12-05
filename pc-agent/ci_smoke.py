@@ -28,7 +28,6 @@ except Exception as e:
 
 print("korean UI:", winsys.is_korean())
 print("autostart:", winsys.autostart_enabled())
-print("firewall rule:", winsys.firewall_rule_exists())
-print("network profiles:", winsys.network_categories())
+print("old firewall rule:", winsys.firewall_rule_exists())
 print("install dir:", winsys.install_dir())
 print("smoke OK")

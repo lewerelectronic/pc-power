@@ -23,37 +23,51 @@ firmware/                     펌웨어 (PlatformIO, arduino-esp32 4.x)
   platformio.ini
 docs/                         GitHub Pages로 올라가는 설정 페이지
   index.html                  설정 + 사용 설명서 탭
-  manifest.json               펌웨어 설치 버튼(ESP Web Tools)용
-  firmware/pcpower-factory.bin  설치용 펌웨어 (빌드된 파일, USB 설치)
-  firmware/pcpower-app.bin      원격 업데이트용 앱 이미지 (텔레그램 🔄 업데이트)
-  firmware/ota.json             원격 업데이트 정보: 버전·크기·MD5
+  manifest.json / manifest-exp.json   펌웨어 설치 버튼(ESP Web Tools)용 — 안정 / 실험 채널
+  firmware/pcpower-*.bin        안정 채널 (boot·main = NVS 건너뛴 USB 설치 조각, app = 원격 업데이트 이미지)
+  firmware/pcpower-exp-*.bin    실험 채널 (같은 구성)
+  firmware/ota.json             원격 업데이트 정보: 맨 위 = 안정, "exp" = 최신 실험 (버전·크기·MD5)
+  pad/index.html              폰 터치패드 페이지 (WebRTC, 제스처·버튼·한/영)
   vendor/                     ESP Web Tools(Apache-2.0), qrcode-generator(MIT) — 외부 CDN 없이 동작
 pc-agent/                     폰 터치패드용 PC 프로그램 (파이썬 → PyInstaller exe)
-  agent.py                    시작·설치·트레이·보드 동기화
-  tpserver.py                 HTML(/) + WebSocket(/ws) 한 포트, 토큰·내부망 검사
-  touchpad.html               폰 터치패드 페이지 (제스처, 버튼, 한/영)
-  c3link.py                   보드에 주소 알리기 (USB 시리얼, DTR/RTS 끈 채로 잠깐 열고 닫음)
-  winput.py / winsys.py       SendInput·클립보드 / 설치·자동 실행·방화벽
+  agent.py                    시작·설치·트레이·보드 동기화·링크 교체
+  rtcpad.py                   WebRTC(aiortc) 응답 + ntfy 신호(암호화) + 자체 점검
+  padproto.py                 터치패드 메시지 → 입력
+  c3link.py                   보드에 링크 알리기 (USB 시리얼, DTR/RTS 끈 채로 잠깐 열고 닫음)
+  winput.py / winsys.py       SendInput·클립보드 / 설치·자동 실행
+  ci_smoke.py / ci_phone.py   Actions 점검 (윈도우 API / 실제 ntfy.sh 거쳐 '가짜 폰' 연결)
+tools/publish_firmware.py     빌드 결과를 안정/실험 채널에 반영 (firmware.yml)
 .github/workflows/firmware.yml  firmware/ 수정 시 자동 빌드 → docs에 반영
 .github/workflows/pc-agent.yml  pc-agent/ 수정 시 윈도우에서 exe 빌드·점검 → GitHub Release
 ```
 
-## 폰 터치패드 (v2.3.0)
+## 폰 터치패드 (v2.4.0 실험, WebRTC)
 
-침대에서 폰을 PC 터치패드로 쓰는 기능. C3는 USB HID가 안 되니 **PC 프로그램이 입력을 넣어요.**
+침대에서 폰을 PC 터치패드로 쓰는 기능. C3는 USB HID가 안 되니 **PC 프로그램이 입력을 넣어요.** 와이파이가 달라도, 밖에서 5G로도 돼요.
+공유기 설정·추가 장비·자체 서버 없이, 검증된 무료 서비스만 골라 써요: **ntfy.sh**(처음 연결 정보 한 번 주고받기), **구글·클라우드플레어 STUN**(공유기 바깥 주소 알아내기), **GitHub Pages**(터치패드 페이지).
 
-1. PC 프로그램(`pc-agent`)이 윈도우 로그인 때 일반 권한으로 시작 → 내부망 IP와 무작위 토큰(실행마다 새로) 생성
-2. 보드 COM 포트(303A:1001)를 DTR/RTS 끈 채 잠깐 열어 `{"cmd":"agent","ip","port","token"}` 한 줄 보내고 닫음. 2분마다·IP 바뀔 때·절전 해제·USB 다시 꽂힘 때 다시 보냄. 보드는 RAM에만 두고 10분 지나거나 PC가 꺼지면 지움. 이 명령은 설정 페이지 사용으로 안 쳐서 통신 재시작을 막지 않음
-3. 텔레그램 🖱️ 마우스 → 보드가 `http://<ip>:48765/?t=<token>` 답장 (정보 없으면 "PC 프로그램 실행 중 아님", PC 꺼져 있으면 그 안내)
-4. 폰이 링크 열기 → PC 프로그램이 토큰·내부망(10/8, 172.16/12, 192.168/16) 확인 후 페이지 → WebSocket(Origin도 확인). 틀리면 403
-5. 제스처 → `SendInput` (이동·클릭·휠·키), 글자 입력은 클립보드 + Ctrl+V
+1. PC 프로그램(`pc-agent`)이 시작할 때(그리고 12시간마다) 32바이트 비밀값 K를 만들고 링크 `https://lewerelectronic.github.io/pc-power/pad/#k=<K>` 생성. `#` 뒤는 브라우저가 어떤 서버에도 안 보냄
+2. 보드 COM 포트(303A:1001)를 DTR/RTS 끈 채 잠깐 열어 `{"cmd":"agent","pad":"<링크>"}` 한 줄 보내고 닫음. 2분마다·절전 해제·USB 다시 꽂힘·링크 교체 때 다시 보냄. 보드는 RAM에만 두고 10분 지나거나 PC가 꺼지면 지움
+3. 텔레그램 🖱️ 마우스 → 보드가 링크 + `&l=ko|en` 답장
+4. 폰이 링크 열기 → K에서 ntfy 주제(`pcp` + SHA-256 앞 40자)와 AES-GCM 키를 만듦 → 주제 구독 → WebRTC offer(ICE 후보 다 모은 뒤)를 암호화(+zlib)해서 발행 → PC 프로그램(aiortc)이 풀어서 answer를 같은 방식으로 발행 → 폰↔PC DataChannel 직통 (DTLS). 마우스 데이터는 서버를 안 거침
+5. 이동·휠은 순서 없는·재전송 없는 채널(`mv`), 클릭·키·글자·핑은 믿을 수 있는 채널(`ctl`) → 제스처 → `SendInput`, 글자 입력은 클립보드 + Ctrl+V
 
-- 터치패드 페이지는 GitHub Pages가 아니라 PC 프로그램이 직접 줌 (https 페이지에서 내부망 `ws://`는 혼합 콘텐츠라 막힘). Pages엔 exe 다운로드 링크와 안내만.
+- 봉투: `"1." + base64url(nonce + AES-GCM 암호문)`, AAD = 주제 이름. 키를 모르면 읽지도 위조하지도 못함. ntfy 메시지 4KB 제한 안 (offer ~0.7KB, answer ~0.9KB)
+- TURN(중계)은 안 씀 → 양쪽 다 대칭형 NAT면 직통 실패 ("PC는 찾았는데 직통 연결이 안 돼요" 안내). PC가 공인 IP거나 한쪽이 보통 공유기면 됨
+- 실패가 반복되면 자동 재시도를 멈추고 "다시 시도" 버튼 (ntfy 무료 한도 아끼기). 화면이 다시 켜지면 자동 재연결, 핑으로 지연(ms) 표시
 - 텔레그램 봇은 보드만 씀 (getUpdates 한 곳). PC 프로그램은 봇 토큰을 몰라요.
-- exe 첫 실행: `%LOCALAPPDATA%\PCRemoteTouchpad`로 복사, HKCU Run 자동 실행, 시작 메뉴 바로가기, 방화벽 규칙(이 exe + 포트 48765, 개인 네트워크, UAC 한 번). 새 exe를 실행하면 돌던 이전 버전을 끄고 덮어씀.
+- exe 첫 실행: `%LOCALAPPDATA%\PCRemoteTouchpad`로 복사, HKCU Run 자동 실행, 시작 메뉴 바로가기. 방화벽 규칙·관리자 권한 필요 없음. 새 exe를 실행하면 돌던 이전 버전을 끄고 덮어씀. 트레이: 상태, 다시 알리기, 링크 복사, **새 링크 만들기**(예전 링크 끊기)
 - 서명 안 된 exe라 SmartScreen 경고가 떠요 (판매하려면 코드 서명 인증서 고려). PyInstaller exe는 백신이 오탐하기도 해요.
-- 다운로드: https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe
-- 로컬 테스트(윈도우 아니어도 됨): `pip install -r pc-agent/requirements.txt` 후 `python pc-agent/agent.py --mock --no-tray --no-serial` → 입력 대신 로그로 기록
+- 다운로드: 안정 https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe · 실험 https://github.com/lewerelectronic/pc-power/releases/download/pc-agent-exp/PCRemoteTouchpad.exe
+- 로컬 테스트(윈도우 아니어도 됨): `pip install -r pc-agent/requirements.txt` 후 `python pc-agent/agent.py --mock --no-tray --no-serial` → 링크가 출력되고, 입력 대신 로그로 기록. `--selftest`는 WebRTC·암호 자체 점검
+
+## 업데이트 채널 (안정 / 실험)
+
+- 펌웨어 `FW_STABLE`, PC 프로그램 `STABLE`로 정해요. 빌드하면 Actions가 알아서 나눠 올려요.
+  - 안정 빌드 → 안정 채널(`manifest.json`, `ota.json` 맨 위, Release latest) + 실험 채널에도 같은 파일 (실험 채널 = 안정·실험 중 최신)
+  - 실험 빌드 → 실험 채널만(`manifest-exp.json`, `ota.json`의 `"exp"`, Release `pc-agent-exp` pre-release). 안정 채널 보드는 영향 없음
+- 설정 페이지 펌웨어 카드의 **실험 버전 받기**: 이 브라우저(USB 설치·PC 프로그램 다운로드 링크) + 연결된 기기(`set {"exp":true}` → 🔄 업데이트가 `"exp"`도 봄)에 저장. 기기 값이 기준
+- 2.3.x 펌웨어는 `"exp"`를 몰라서, 첫 실험판은 USB로 한 번 설치해야 해요 (NVS 건너뛰는 설치라 설정 유지)
 
 ## 처음 올리는 법
 
@@ -82,13 +96,13 @@ pc-agent/                     폰 터치패드용 PC 프로그램 (파이썬 →
 | PC 상태 | USB SOF 패킷 감지 (`HWCDC::isPlugged()`), 추가 배선 없음 |
 | 안전장치 | 보드 부팅 전/2분 지난 명령 무시, 이미 켜졌으면 켜기 안 누름, 재시작 알림 |
 | 인증서 | 코어 내장 Mozilla CA 묶음 (`useBuiltinCACertBundle`) |
-| 업데이트 | 수동만: 텔레그램 🔄 업데이트(`/update`, 확인 버튼)로 원격 설치, 또는 설정 페이지에서 USB로. 새 펌웨어가 5분 안에 텔레그램 연결 못 하면 롤백. 검증된 빌드는 `FW_STABLE = true` → 버전 뒤 (stable) |
+| 업데이트 | 수동만: 텔레그램 🔄 업데이트(`/update`, 확인 버튼)로 원격 설치, 또는 설정 페이지에서 USB로. 새 펌웨어가 5분 안에 텔레그램 연결 못 하면 롤백. 검증된 빌드는 `FW_STABLE = true` → 버전 뒤 (stable), 아니면 (실험). 실험 버전은 `exp` 켠 보드만 받음 |
 | 롤백 | 새 펌웨어가 5분 안에 텔레그램에 연결 못 하거나 재부팅을 반복하면 이전 버전으로 복귀, 다음에 그 버전을 권할 때 경고 |
 | 플래시 | `min_spiffs.csv` (앱 영역 2개, 각 1.9MB). NVS 위치가 예전 `huge_app`과 같아서 USB 업데이트해도 설정 유지 |
 
 ## USB 설정 프로토콜
 
-요청 한 줄: `{"id":1,"cmd":"info"}` — `info | scan | wifi{ssid,pass} | token{token} | pair | unpair | set{txLow|lang|dev|autoUpd} | reboot | reset | agent{ip,port,token}`
+요청 한 줄: `{"id":1,"cmd":"info"}` — `info | scan | wifi{ssid,pass} | token{token} | pair | unpair | set{txLow|lang|exp} | reboot | reset | agent{pad}`
 응답: `@{"id":1,"ok":true,...}`, 이벤트: `@{"evt":"hello|wifi|paired|pair_expired",...}`, 그 외 줄은 로그.
 
 ## 배선
@@ -104,6 +118,7 @@ XIAO ESP32C3는 GPIO4가 `D2` 핀이에요. PC357(미니 플랫)도 핀 순서�
 
 ## 바뀐 점
 
+- **v2.4.0 (실험)** + **PC 프로그램 v1.1.0 (실험)**: 폰 터치패드를 WebRTC 직통으로 바꿈 — 와이파이가 달라도, 밖에서 모바일 데이터로도 연결. 와이파이 직결(내부망 HTTP 서버)·방화벽 규칙 삭제. 터치패드 페이지는 GitHub Pages(`pad/`), 처음 연결 정보는 ntfy.sh로 암호화해서 교환, 지연(ms) 표시 · 시리얼 `agent{pad}`로 변경 · 업데이트 채널 분리: 설정 페이지 **실험 버전 받기**(`set{exp}`), ota.json `"exp"`, `manifest-exp.json`, Release `pc-agent-exp` · 실험 빌드는 버전 뒤 (실험) · 설명서 9장·12장
 - **v2.3.4 (stable)**: 자동 업데이트 기능 삭제 → 업데이트는 수동만(🔄 업데이트·USB). 잘 돌아가는 보드가 예상치 못하게 바뀌지 않게 · 검증된 빌드 표시 `FW_STABLE` → 📊 상태·업데이트 안내·설정 페이지에서 버전 뒤 (stable), ota.json·manifest에 `stable` 필드
 - **v2.3.3.1**: 펌웨어 변경사항 없음 (더미 업데이트, 텔레그램 🔄 업데이트 확인용) · 웹 설치 창의 Erase device를 "기기 지우기 (처음 설치하거나 문제가 있을 때만 체크)"로 바꾸고 업데이트 땐 체크하지 말라는 안내 추가 (한/영)
 - **v2.3.3** (핫픽스): 개발자 모드 없앰 — 🔄 업데이트 버튼으로 누구나 확인 후 원격 설치, 자동 업데이트는 고급 설정의 스위치 하나로(기본 켜짐) · 버전 비교를 네 자리(예: 2.3.1.1)까지 지원 · 설정 페이지·설명서 반영
@@ -120,5 +135,5 @@ XIAO ESP32C3는 GPIO4가 `D2` 핀이에요. PC357(미니 플랫)도 핀 순서�
 - 펌웨어: arduino-esp32 4.x로 컴파일 확인 (RAM 12%, 앱 영역 66%), 롤백 훅(`verifyRollbackLater`) 적용 확인
 - 원격 업데이트: 빌드·배포 스크립트와 설정 페이지는 확인, **실제 기기에서 OTA·롤백은 아직 테스트 전**
 - 설정 페이지: 모의 기기로 브라우저에서 전체 흐름(연결 → 와이파이 → 토큰 → QR 등록) 확인
-- 폰 터치패드: 모의 입력기로 모바일 터치 제스처(톡·드래그·가속·두 손가락 스크롤/톡·버튼·한글 입력·재연결·토큰 만료), 토큰/Origin 403, 가짜 시리얼 포트로 보드 통신 확인. 윈도우 입력·설치·방화벽은 Actions에서 exe 실행 점검만, **실제 PC·폰에서는 아직 테스트 전**
+- 폰 터치패드 (v1.1.0 WebRTC): 헤드리스 크롬(터치패드 페이지) ↔ aiortc PC 프로그램을 가짜 ntfy로 연결해 이동·클릭·키·한글 입력, PC 프로그램 재시작 후 자동 재연결, PC 없을 때 안내·재시도 버튼, 잘못된 링크 안내 확인. Actions에서 exe 자체 점검 + 실제 ntfy.sh를 거친 '가짜 폰' 연결 확인. **실제 폰·통신사 망(공유기·5G)에서는 아직 테스트 전**
 - **실제 하드웨어에서는 아직 테스트 전**이에요. 처음엔 📊 상태가 켜짐/꺼짐을 맞게 보여 주는지부터 확인해 주세요.
