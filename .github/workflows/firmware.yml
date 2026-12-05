@@ -7,7 +7,7 @@ name: firmware
 on:
   push:
     branches: [main]
-    paths: ["firmware/**"]
+    paths: ["firmware/**", "tools/split_factory.py", ".github/workflows/firmware.yml"]
   workflow_dispatch:
 
 permissions:
@@ -47,11 +47,13 @@ jobs:
           json.dump(ota, open("docs/firmware/ota.json", "w", encoding="utf-8"), indent=2)
           PY
           sed -i "s/<span id=\"pageVer\">v[^<]*</<span id=\"pageVer\">v$VER</" docs/index.html
+          # 웹 설치가 설정(NVS)을 지우지 않게 factory 이미지를 NVS 앞뒤 두 조각으로 나눠서 manifest에 넣어요
+          python3 tools/split_factory.py docs/firmware/pcpower-factory.bin docs/firmware docs/manifest.json
 
       - name: 커밋
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/firmware/pcpower-factory.bin docs/firmware/pcpower-app.bin docs/firmware/ota.json docs/manifest.json docs/index.html
+          git add docs/firmware/pcpower-factory.bin docs/firmware/pcpower-boot.bin docs/firmware/pcpower-main.bin docs/firmware/pcpower-app.bin docs/firmware/ota.json docs/manifest.json docs/index.html
           git diff --cached --quiet || git commit -m "펌웨어 빌드 반영"
           git push
