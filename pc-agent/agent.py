@@ -26,7 +26,7 @@ import nettest
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.1.4"
+VERSION = "1.1.5"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)

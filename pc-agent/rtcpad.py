@@ -70,6 +70,18 @@ def fast_gather():
 
         fast._pcp_fast = True
         ice.Connection.get_component_candidates = fast
+
+        # 진단: 폰에서 온 연결 확인(STUN 요청)이 PC에 닿았는지 (인증 실패도 포함, 연결당 처음 몇 개만)
+        orig_rr = ice.Connection.request_received
+
+        def rr(self, message, addr, protocol):
+            n = getattr(self, "_pcp_rx", 0)
+            if n < 4:
+                self._pcp_rx = n + 1
+                log.info("ICE request arrived from %s:%s", addr[0], addr[1])
+            return orig_rr(self, message, addr, protocol)
+
+        ice.Connection.request_received = rr
     except Exception as e:
         log.debug("fast_gather: %s", e)
 
@@ -304,6 +316,10 @@ class PadService:
             m, z = unseal(link.key, topic, text)
         except Exception:
             return                                         # 우리 키로 안 풀림 → 무시
+        if m.get("f") == "pad" and m.get("k") == "diag":
+            log.info("phone diag (session %s): %s", str(m.get("s"))[:8],
+                     json.dumps(m.get("d"), ensure_ascii=False)[:3000])
+            return
         if m.get("f") != "pad" or m.get("k") != "offer":
             return
         sid = str(m.get("s") or "")[:40]

@@ -305,6 +305,23 @@
     pc = ctl = mv = null;
   }
 
+  // 직통 연결 진단: 어떤 후보끼리 확인을 주고받았는지 (PC 로그로 보냄, 암호화)
+  async function iceDiag(p) {
+    try {
+      const st = await p.getStats(), c = {}, pairs = [], locals = [];
+      st.forEach((r) => { if (r.type === "local-candidate" || r.type === "remote-candidate") c[r.id] = r; });
+      st.forEach((r) => {
+        if (r.type !== "candidate-pair") return;
+        const l = c[r.localCandidateId] || {}, m = c[r.remoteCandidateId] || {};
+        pairs.push(`${l.candidateType || "?"} ${l.address || l.ip || "?"}:${l.port || "?"} -> ${m.candidateType || "?"} ${m.address || m.ip || "?"}:${m.port || "?"} ` +
+          `${r.state} sent ${r.requestsSent || 0} resp ${r.responsesReceived || 0} in ${r.requestsReceived || 0}`);
+      });
+      Object.values(c).forEach((x) => { if (x.type === "local-candidate") locals.push(`${x.candidateType} ${x.address || x.ip}:${x.port} ${x.networkType || ""}`); });
+      return { ice: p.iceConnectionState, conn: p.connectionState, locals, pairs, ua: navigator.userAgent.slice(0, 150) };
+    } catch (e) { return { err: String(e) }; }
+  }
+
+  let sid = "";
   async function connect() {
     if (busy || dead || live) return;
     busy = true; clearTimeout(timer);
@@ -312,7 +329,7 @@
     try {
       if (!key) await setup();
       setStatus(S.finding);
-      const sid = hex(crypto.getRandomValues(new Uint8Array(8)));
+      sid = hex(crypto.getRandomValues(new Uint8Array(8)));
       let gotAnswer;
       const answer = new Promise((res) => { gotAnswer = res; });
       sub = subscribe(async (text) => {
@@ -343,8 +360,11 @@
       setStatus(S.connected, "ok"); showMsg("");
       send({ t: "p", n: Date.now() });
     } catch (e) {
-      teardown();
       const code = (e && e.code) || "net";
+      if (code === "p2p" && pc && key) {
+        try { const d = await iceDiag(pc); await withTimeout(publish(await seal({ k: "diag", s: sid, f: "pad", ts: Date.now(), d })), 4000, "net"); } catch (x) {}
+      }
+      teardown();
       if (code === "nolink" || code === "badlink") { setStatus(S.off, "bad"); showMsg(""); openSetup(code === "badlink" ? S.badlink : ""); return; }
       if (code === "nortc") { dead = true; setStatus(S[code], "bad"); showMsg(S[code]); return; }
       fails++;
