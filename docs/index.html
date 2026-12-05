@@ -414,6 +414,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>연결되면 터치패드 위쪽 지연 시간 옆에 <b>직통</b> 또는 <b>중계</b>가 표시돼요.</li>
       <li>키는 이 PC에만 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
       <li>"TURN 키가 맞지 않아요"가 뜨면: 키 ID와 토큰이 잘리지 않고 다 복사됐는지 확인해요. API Token을 잃어버렸거나 남에게 보였다면, TURN Server 화면에서 그 키를 지우고 새로 만들어 다시 붙여 넣어요.</li>
+      <li><b>사용량 보기</b>: 클라우드플레어 Realtime → TURN Server → 내 키 이름을 누르면 <b>Egress</b>(요금 기준)·<b>Ingress</b>(무료) 그래프가 보여요. 잠깐 써 보면 수백 KB 수준이에요.</li>
       <li>끄려면 트레이 → <b>중계 끄기</b>.</li>
     </ul>
     <h3>9-5. 안 될 때</h3>
@@ -669,6 +670,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>Once connected, <b>direct</b> or <b>relay</b> appears next to the latency at the top of the touchpad.</li>
       <li>The key is stored only on this PC, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
       <li>If "The TURN key didn't work" appears: check that the key ID and token were copied in full. If you lost the API Token or someone else saw it, delete that key on the TURN Server page, create a new one and paste again.</li>
+      <li><b>Check usage</b>: Cloudflare Realtime → TURN Server → click your key's name to see <b>Egress</b> (billed) and <b>Ingress</b> (free) graphs. A short session is a few hundred KB.</li>
       <li>To turn it off: tray → <b>Turn relay off</b>.</li>
     </ul>
     <h3>9-5. Troubleshooting</h3>
