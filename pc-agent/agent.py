@@ -1,7 +1,8 @@
 """PC 원격 터치패드 (PC Remote Touchpad) — PC 쪽 프로그램.
 
 폰 브라우저를 터치패드로 써서 이 PC의 마우스·키를 움직임. 와이파이가 달라도, 밖에서 5G로도 됨.
-1) 시작할 때 비밀 링크를 만들고 (실행할 때마다, 그리고 12시간마다 새로)
+1) 비밀 링크를 처음 한 번 만들어 이 PC에 저장 (재부팅해도 같은 링크 → 폰 홈 화면 아이콘이 계속 동작)
+   트레이 메뉴 '새 링크 만들기'를 누를 때만 바뀜
 2) USB로 연결된 보드(ESP32-C3)에 링크를 알려 줌 → 텔레그램 🖱️ 마우스 버튼이 이 링크를 답장
 3) 폰이 링크(GitHub Pages의 터치패드 페이지)를 열면 ntfy.sh로 연결 정보를 암호화해서 한 번 주고받고,
    그다음은 WebRTC로 폰↔PC 직통 연결 (자세한 건 rtcpad.py)
@@ -10,6 +11,7 @@
 윈도우 로그인 시 자동 실행되게 등록. (예전 버전과 달리 방화벽 규칙이 필요 없음)
 """
 import argparse
+import base64
 import json
 import logging
 import logging.handlers
@@ -26,7 +28,7 @@ VERSION = "1.1.0"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
-LINK_MAX_AGE_S = 12 * 3600
+LINK_FILE = "link.json"
 TICK_S = 5
 
 log = logging.getLogger("agent")
@@ -59,7 +61,7 @@ T = {
         "uninstall": "제거",
         "quit": "종료",
         "copied": "링크를 복사했어요. 폰에서 열면 돼요.",
-        "newlinked": "새 링크를 만들었어요. 예전 링크로는 더 이상 연결되지 않아요.\n텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
+        "newlinked": "새 링크를 만들었어요. 예전 링크(홈 화면 아이콘 포함)로는 더 이상 연결되지 않아요.\n텔레그램에서 🖱️ 마우스를 다시 눌러 새 링크를 받아 주세요.",
         "old_fw": "보드 펌웨어가 예전 버전이에요. 설정 페이지에서 펌웨어를 업데이트해 주세요 (2.4.0 이상).",
         "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행·설치 폴더를 지워요)",
     },
@@ -90,7 +92,7 @@ T = {
         "uninstall": "Uninstall",
         "quit": "Quit",
         "copied": "Link copied. Open it on your phone.",
-        "newlinked": "Made a new link. Old links no longer connect.\nTap 🖱️ Mouse in Telegram again.",
+        "newlinked": "Made a new link. Old links (including home-screen icons) no longer connect.\nTap 🖱️ Mouse in Telegram to get the new one.",
         "old_fw": "The board firmware is outdated. Update it from the settings page (2.4.0 or later).",
         "uninstall_q": "Uninstall PC Remote Touchpad?\n(Removes autostart and the install folder)",
     },
@@ -240,11 +242,6 @@ class Agent:
         now = time.time()
         resumed = now - self._last_wall > TICK_S * 6        # 절전에서 깨어남
         self._last_wall = now
-        if (not self.args.secret and now - self.svc.link.created > LINK_MAX_AGE_S
-                and not self.svc.clients):
-            log.info("link is %d h old, making a new one", LINK_MAX_AGE_S // 3600)
-            self.svc.new_link()
-            self.kick.set()
         if self.args.no_serial:
             self.kick.clear()
             return
@@ -277,7 +274,7 @@ class Agent:
         self.notify("copied", once=False)
 
     def do_newlink(self, *_):
-        self.svc.new_link()
+        save_secret(self.svc.new_link().secret)
         self.kick.set()
         self.notify("newlinked", once=False)
 
@@ -333,7 +330,13 @@ class Agent:
 
     def run(self):
         log.info("PC Remote Touchpad v%s%s starting (signal %s)", VERSION, "" if STABLE else " (experimental)", self.args.ntfy)
-        self.svc.new_link(unb64u(self.args.secret) if self.args.secret else None)
+        if self.args.secret:
+            self.svc.new_link(unb64u(self.args.secret))
+        else:
+            secret = load_secret()
+            link = self.svc.new_link(secret)
+            if not secret:
+                save_secret(link.secret)
         threading.Thread(target=self.sync_loop, name="sync", daemon=True).start()
         if self.args.no_tray or not IS_WIN:
             if sys.stdout:
@@ -359,6 +362,29 @@ def log_dir():
         import winsys
         return winsys.install_dir()
     return os.path.join(os.path.expanduser("~"), ".pc-remote-touchpad")
+
+
+def load_secret():
+    """저장해 둔 링크 비밀값 (없거나 깨졌으면 None → 새로 만듦)."""
+    try:
+        with open(os.path.join(log_dir(), LINK_FILE), encoding="utf-8") as f:
+            b = unb64u(json.load(f)["k"])
+        return b if len(b) == 32 else None
+    except Exception:
+        return None
+
+
+def save_secret(secret):
+    p = os.path.join(log_dir(), LINK_FILE)
+    try:
+        os.makedirs(log_dir(), exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"k": base64.urlsafe_b64encode(secret).rstrip(b"=").decode(), "at": int(time.time())}, f)
+        os.replace(tmp, p)
+        log.info("link saved")
+    except Exception as e:
+        log.warning("could not save link: %s", e)
 
 
 def _thread_excepthook(a):

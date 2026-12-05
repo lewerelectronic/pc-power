@@ -74,7 +74,7 @@ def unseal(key, topic, text):
 
 
 class PadLink:
-    """링크 하나 = 비밀값 하나. 새로 만들면 예전 링크는 더 이상 연결 안 됨 (이미 연결된 폰은 유지)."""
+    """링크 하나 = 비밀값 하나. PC에 저장해 두고 계속 씀. 새로 만들면 예전 링크는 더 이상 연결 안 됨 (이미 연결된 폰은 유지)."""
 
     def __init__(self, secret=None):
         self.secret = secret or secrets.token_bytes(32)
@@ -126,8 +126,9 @@ class Subscription:
         backoff = 3
         while not self.stopped.is_set():
             url = f"{self.base}/{self.topic}/json"
-            if self._last_id:
-                url += f"?since={self._last_id}"          # 끊긴 사이 온 메시지도 받음 (오래된 건 아래에서 거름)
+            # 끊긴 사이 온 메시지도 받음. 처음엔 20초 전부터 → PC 프로그램이 막 켜지는 순간 폰이 먼저 보낸 요청도 받음
+            # (오래된 건 _on_signal에서 거름)
+            url += f"?since={self._last_id}" if self._last_id else "?since=20s"
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": UA})
                 with urllib.request.urlopen(req, timeout=75) as r:     # ntfy는 45초마다 keepalive
