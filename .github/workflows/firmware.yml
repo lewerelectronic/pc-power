@@ -39,4 +39,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/firmware docs/manifest.json docs/manifest-exp.json docs/index.html
           git diff --cached --quiet || git commit -m "펌웨어 빌드 반영"
-          git push
+          # 빌드하는 사이에 다른 커밋이 올라왔으면 그 위로 올려서 push (docs 다른 파일이라 충돌 없음)
+          for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
+          exit 1
