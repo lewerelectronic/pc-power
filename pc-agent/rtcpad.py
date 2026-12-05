@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -151,11 +152,13 @@ class Subscription:
         threading.Thread(target=self._run, name="ntfy", daemon=True).start()
 
     def stop(self):
+        """바로 멈춤. 읽는 중인 응답을 다른 스레드에서 close()하면 읽기가 끝날 때까지(최대 45초) 같이 멈춰서
+        (종료가 안 돼서 새 버전 설치가 실패하던 원인) 소켓만 shutdown → 읽던 쪽이 바로 깨어남."""
         self.stopped.set()
         r = self._resp
         if r is not None:
             try:
-                r.close()
+                r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
             except Exception:
                 pass
 

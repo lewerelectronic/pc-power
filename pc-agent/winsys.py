@@ -206,8 +206,10 @@ def install_self():
     이미 실행 중인 이전 버전이 있으면 끄고 덮어씀. 복사된 실행 파일 경로를 돌려줌."""
     dst = installed_exe()
     os.makedirs(install_dir(), exist_ok=True)
-    if not ask_running_instance_to_quit():
-        raise RuntimeError("running instance did not quit")
+    if not ask_running_instance_to_quit(wait_s=12):
+        log.warning("running instance did not quit in time, ending it")
+        kill_installed_instances(dst)
+        time.sleep(1)
     last = None
     for _ in range(10):
         try:
@@ -221,6 +223,17 @@ def install_self():
     set_autostart(True, dst)
     make_shortcut(dst, is_korean())
     return dst
+
+
+def kill_installed_instances(exe):
+    """설치 폴더에서 실행 중인 예전 버전만 강제로 끔 (지금 실행한 설치 파일은 경로가 달라서 안 건드림)."""
+    p = exe.replace("'", "''")
+    ps = f"Get-Process | Where-Object {{ $_.Path -eq '{p}' }} | Stop-Process -Force"
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                       creationflags=CREATE_NO_WINDOW, timeout=20, capture_output=True)
+    except Exception as e:
+        log.warning("kill failed: %s", e)
 
 
 def shortcut_path(korean=True):
