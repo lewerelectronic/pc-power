@@ -34,11 +34,11 @@ jobs:
           cp firmware/.pio/build/pcpower/firmware.factory.bin docs/firmware/pcpower-factory.bin
           cp firmware/.pio/build/pcpower/firmware.bin docs/firmware/pcpower-app.bin
           VER=$(grep -oP 'FW_VERSION = "\K[^"]+' firmware/PCPowerSwitch/PCPowerSwitch.ino)
-          STABLE=$(grep -oP 'FW_STABLE = \K(true|false)' firmware/PCPowerSwitch/PCPowerSwitch.ino || echo false)
+          STABLE=$(grep -oP 'bool FW_STABLE = \K(true|false)' firmware/PCPowerSwitch/PCPowerSwitch.ino | head -1)
           python3 - "$VER" "$STABLE" <<'PY'
           import hashlib, json, sys
           ver = sys.argv[1]
-          stable = sys.argv[2] == "true"
+          stable = sys.argv[2].strip() == "true"
           p = "docs/manifest.json"
           m = json.load(open(p, encoding="utf-8"))
           m["version"] = ver
