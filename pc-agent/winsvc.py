@@ -91,6 +91,12 @@ class WinProc:
         except pywintypes.error:
             pass
 
+    def exit_code(self):
+        try:
+            return win32process.GetExitCodeProcess(self.hp)
+        except pywintypes.error:
+            return None
+
 
 class WinSpawner:
     def __init__(self, exe, net_integrity=LOW_IL):

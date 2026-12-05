@@ -20,6 +20,7 @@ import ctlpipe
 import store
 import winsvc
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 EXE = os.path.abspath(sys.argv[1])
 SECRET = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
 fails = []
@@ -83,6 +84,8 @@ def main():
         time.sleep(1)
     print("status:", st)
     check(bool(st and st.get("signal")), "service's network process connected to ntfy.sh")
+    if fails:
+        tail(os.path.join(store.log_dir(), "service.log"), 80)
     u = ctlpipe.call({"c": "url"})
     check(u.get("ok") and u["url"].endswith("#k=" + SECRET), "control pipe returns the link (admin caller)")
 
@@ -107,7 +110,7 @@ def main():
             ok = True
             break
         time.sleep(8)
-    check(ok, "fake phone ↔ service over ntfy.sh (ping through the low-privilege network process)")
+    check(ok, "fake phone <-> service over ntfy.sh (ping through the low-privilege network process)")
 
     nu = ctlpipe.call({"c": "newlink"})
     check(nu.get("ok") and not nu["url"].endswith(SECRET), "new link via control pipe")

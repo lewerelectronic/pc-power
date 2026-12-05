@@ -190,7 +190,9 @@ class Supervisor:
                 self.net_fail = 0
             return
         if n:
-            log.warning("network process ended (pid %s)", n.pid)
+            code = getattr(n.proc, "exit_code", lambda: None)()
+            log.warning("network process ended (pid %s, exit code %s)", n.pid,
+                        f"0x{code & 0xFFFFFFFF:08X}" if isinstance(code, int) else code)
             n.stop(0)
             self.net = None
             self.status = {"c": 0, "sig": False}
