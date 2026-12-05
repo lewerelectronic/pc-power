@@ -1427,10 +1427,14 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('pairBtn').disabled = !(botOk && w.connected);
 
     $('cardAdv').classList.remove('locked');
-    if (r.exp !== undefined && !!r.exp !== expOn) {     // 기기에 저장된 값이 기준
-      expOn = !!r.exp;
-      try { localStorage.setItem('pcpower.exp', expOn ? '1' : '0'); } catch (e) {}
-      applyChannel();
+    if (r.exp !== undefined && !!r.exp !== expOn) {
+      // 한쪽이라도 켜져 있으면 켬: 이 브라우저에서 켜고 실험판을 USB로 깐 직후(기기는 아직 꺼짐)엔 기기에 저장
+      if (expOn) send('set', { exp: true }).then(() => { r.exp = true; }).catch(() => {});
+      else {
+        expOn = true;
+        try { localStorage.setItem('pcpower.exp', '1'); } catch (e) {}
+        applyChannel();
+      }
     }
     $('expOldFw').classList.toggle('show', expOn && r.exp === undefined);
     $('txLowChk').checked = !!r.txLow;
