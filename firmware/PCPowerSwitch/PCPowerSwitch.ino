@@ -12,10 +12,9 @@
  * - 인증서: 코어 내장 Mozilla CA 묶음 → 텔레그램 인증서가 바뀌어도 계속 동작
  * - 폰 터치패드 마우스: PC 프로그램(pc-agent)이 USB로 자기 주소(IP·포트·토큰)를 알려 주면 RAM에만 보관,
  *   🖱️ 마우스 버튼을 누르면 그 링크를 답장 (PC가 꺼지거나 10분 넘게 소식 없으면 지움)
- * - 펌웨어 업데이트: 기본은 설정 페이지에서 USB로.
- *   개발자 모드(설정 페이지에서 USB로만 켤 수 있음)를 켜면 원격 업데이트도 가능:
- *     텔레그램 /update → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
- *     자동 업데이트(선택): PC가 켜졌다 꺼지고 10분 동안 PC도 꺼져 있고 명령도 없으면 확인
+ * - 펌웨어 업데이트: 설정 페이지에서 USB로, 또는 텔레그램으로 원격 설치:
+ *     🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
+ *     자동 업데이트(기본 켜짐, 설정 페이지에서 끌 수 있음): PC가 켜졌다 꺼지고 10분 동안 PC도 꺼져 있고 명령도 없으면 확인
  *     새 펌웨어는 5분 안에 텔레그램 연결에 성공해야 확정, 못 하면(또는 재부팅 반복) 이전 버전으로 롤백
  *
 
@@ -28,7 +27,7 @@
  *
  * USB 설정 프로토콜 (115200, 줄 단위)
  *   요청: {"id":1,"cmd":"info|scan|wifi|token|pair|unpair|set|reboot|reset|agent", ...}
- *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"dev":bool} / {"autoUpd":bool}
+ *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"autoUpd":bool}
  *         agent: {"ip":"192.168.0.10","port":8765,"token":"..."} — PC 프로그램이 주기적으로 보냄
  *                (설정 페이지 사용으로 치지 않음 → 자동 업데이트·통신 재시작 보류 안 함)
  *   응답: @{"id":1,"ok":true,...}   이벤트: @{"evt":"hello|wifi|paired|pair_expired",...}
@@ -59,7 +58,7 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.3.2";
+static const char* FW_VERSION = "2.3.3";
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
@@ -116,8 +115,7 @@ HTTPClient http;
 struct Config {
   String ssid, pass, token, bot, owner, ownerName, lang;
   bool txLow = false;
-  bool dev = false;              // 개발자 모드: 원격 펌웨어 업데이트 허용
-  bool autoUpd = true;           // 개발자 모드일 때 자동 업데이트
+  bool autoUpd = true;           // 자동 업데이트 (PC가 꺼지고 10분 동안 안 쓰면)
 } cfg;
 
 time_t bootEpoch = 0;          // 보드가 켜진 시각 (NTP 맞춘 뒤 계산)
@@ -137,7 +135,7 @@ constexpr uint32_t RESTART_OTA  = 0xC0AA5E02;
 RTC_NOINIT_ATTR uint32_t restartWhy;   // 소프트웨어 재시작 이유 (재시작해도 유지)
 uint32_t bootWhy = 0;                  // 이번 부팅에서 읽어 둔 restartWhy
 
-// 원격 업데이트 (개발자 모드)
+// 원격 업데이트
 struct OtaInfo { String version, url, md5; size_t size = 0; } otaOffer;  // /update 확인 대기 중인 버전
 bool otaVerifying = false;     // 방금 설치된 새 펌웨어: 텔레그램 연결 확인 전
 uint32_t otaVerifyUntil = 0;
@@ -240,7 +238,6 @@ void loadConfig() {
   cfg.ownerName = prefs.getString("ownerName", "");
   cfg.lang      = prefs.getString("lang", "ko");
   cfg.txLow     = prefs.getBool("txLow", false);
-  cfg.dev       = prefs.getBool("dev", false);
   cfg.autoUpd   = prefs.getBool("autoUpd", true);
 }
 
@@ -412,11 +409,11 @@ String helpText() {
   String s = L("아래 버튼으로 PC를 켜고 끌 수 있어요.\n"
                "🟢 켜기 · ⚪ 끄기(확인 후 정상 종료) · 📊 상태 · ⛔ 강제 종료(확인 후 6초 누름)\n"
                "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요, 같은 와이파이에서)\n"
-               "🔄 업데이트: 새 펌웨어 확인 (개발자 모드면 바로 설치)",
+               "🔄 업데이트: 새 펌웨어 확인 후 설치 (확인 버튼)",
                "Use the buttons below to control your PC.\n"
                "🟢 Power on · ⚪ Shut down (after confirming) · 📊 Status · ⛔ Force off (after confirming, holds 6 s)\n"
                "🖱️ Mouse: use your phone as a touchpad (needs the PC app, same Wi-Fi)\n"
-               "🔄 Update: check for new firmware (installs right away in developer mode)");
+               "🔄 Update: check for new firmware and install it (with confirmation)");
   return s;
 }
 
@@ -431,10 +428,7 @@ String statusText() {
     s += "\n보드 가동: " + String(up / 86400) + "일 " + String(up / 3600 % 24) + "시간 " + String(up / 60 % 60) + "분";
   }
   s += String(L("\n펌웨어: v", "\nFirmware: v")) + FW_VERSION;
-  if (cfg.dev) {
-    s += cfg.autoUpd ? L("\n개발자 모드: 켜짐 (자동 업데이트 켜짐)", "\nDeveloper mode: on (auto-update on)")
-                     : L("\n개발자 모드: 켜짐 (자동 업데이트 꺼짐)", "\nDeveloper mode: on (auto-update off)");
-  }
+  s += cfg.autoUpd ? L(" (자동 업데이트 켜짐)", " (auto-update on)") : L(" (자동 업데이트 꺼짐)", " (auto-update off)");
   return s;
 }
 
@@ -533,13 +527,13 @@ void askConfirm(char action) {
   if (id) confirmState = {true, id, millis() + CONFIRM_TTL_MS, action};
 }
 
-// ===================== 원격 업데이트 (개발자 모드) =====================
+// ===================== 원격 업데이트 =====================
 // 새 앱 이미지가 자기 검사(텔레그램 연결)를 끝낼 때까지 롤백 대기 상태로 둠 (코어 기본은 즉시 확정)
 extern "C" bool verifyRollbackLater() { return true; }
 
-int verCmp(const String& a, const String& b) {   // "2.10.0" > "2.9.3"
+int verCmp(const String& a, const String& b) {   // "2.10.0" > "2.9.3", "2.3.1.1" > "2.3.1"
   int ia = 0, ib = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     long va = ia < (int)a.length() ? a.substring(ia).toInt() : 0;
     long vb = ib < (int)b.length() ? b.substring(ib).toInt() : 0;
     if (va != vb) return va < vb ? -1 : 1;
@@ -671,24 +665,6 @@ void otaConfirmIfReady() {
   }
 }
 
-// 개발자 모드가 꺼져 있을 때: 새 버전이 있는지만 알려 줌 (무선 설치 통로는 열지 않음)
-void otaCheckOnly() {
-  OtaInfo info;
-  if (!otaFetchInfo(info)) {
-    send(L("업데이트 정보를 못 가져왔어요. 잠시 뒤 다시 해 주세요.", "Couldn't get update info. Please try again later."));
-    return;
-  }
-  if (verCmp(FW_VERSION, info.version) >= 0) {
-    send(String(L("이미 최신 버전이에요 (v", "Already up to date (v")) + FW_VERSION + ")");
-    return;
-  }
-  send(String(L("새 펌웨어가 나왔어요: v", "New firmware is available: v")) + FW_VERSION + " → v" + info.version + "\n" +
-       L("PC에 USB로 연결한 설정 페이지 → 펌웨어 설치·업데이트로 설치해 주세요.\n"
-         "텔레그램에서 바로 설치하려면 설정 페이지 고급 설정에서 개발자 모드를 켜 두세요.",
-         "Install it from the settings page over USB → Install / update firmware.\n"
-         "To install straight from Telegram, turn on developer mode under Advanced on the settings page."));
-}
-
 void otaAsk() {
   OtaInfo info;
   if (!otaFetchInfo(info)) {
@@ -711,7 +687,7 @@ void otaAsk() {
 
 // PC가 켜졌다 꺼지고, 10분 동안 PC도 꺼져 있고 명령도 없으면 새 버전 확인 (6시간에 한 번까지)
 void checkAutoUpdate() {
-  if (!cfg.dev || !cfg.autoUpd || cfg.owner.isEmpty() || otaVerifying) return;
+  if (!cfg.autoUpd || cfg.owner.isEmpty() || otaVerifying) return;
   static uint32_t lastSample = 0;
   uint32_t now = millis();
   if (lastSample && now - lastSample < PC_SAMPLE_MS) return;
@@ -848,8 +824,7 @@ void handleMessage(JsonObject m) {
       sendMouseLink();
       break;
     case A_UPDATE:
-      if (!cfg.dev) otaCheckOnly();
-      else if (otaVerifying) send(L("방금 설치한 펌웨어를 확인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+      if (otaVerifying) send(L("방금 설치한 펌웨어를 확인하는 중이에요. 잠시 뒤 다시 해 주세요.",
                                     "Still checking the firmware that was just installed. Please try again shortly."));
       else otaAsk();
       break;
@@ -915,11 +890,10 @@ void handleCallback(JsonObject cq) {
     pressButton(FORCE_MS);
     schedule(FORCE_CHECK_MS, false);
   } else if (data == "upd" && action == 'u') {
-    if (!cfg.dev || pending.active) {
+    if (pending.active) {
       tgAnswerCallback(id, L("지금은 할 수 없어요", "Not now"));
-      tgEditText(msgId, cfg.dev ? L("방금 누른 전원 버튼 결과를 확인하는 중이라 업데이트하지 않았어요. 결과가 나온 뒤 다시 해 주세요.",
-                                    "I'm still checking the last power press, so nothing was updated. Try again after the result.")
-                                : L("개발자 모드가 꺼져 있어서 업데이트하지 않았어요.", "Developer mode is off, so nothing was updated."));
+      tgEditText(msgId, L("방금 누른 전원 버튼 결과를 확인하는 중이라 업데이트하지 않았어요. 결과가 나온 뒤 다시 해 주세요.",
+                          "I'm still checking the last power press, so nothing was updated. Try again after the result."));
       return;
     }
     tgAnswerCallback(id, L("업데이트 시작", "Updating"));
@@ -993,7 +967,6 @@ void cmdInfo(JsonDocument& res) {
   res["pc"] = pcIsOn() ? "on" : "off";
   res["txLow"] = cfg.txLow;
   res["lang"] = cfg.lang;
-  res["dev"] = cfg.dev;
   res["autoUpd"] = cfg.autoUpd;
   res["otaReady"] = esp_ota_get_next_update_partition(nullptr) != nullptr;   // 원격 업데이트용 두 번째 영역 있음
   const esp_partition_t* run = esp_ota_get_running_partition();
@@ -1147,19 +1120,6 @@ void cmdSet(JsonDocument& req) {
     cfg.autoUpd = req["autoUpd"].as<bool>();
     prefs.putBool("autoUpd", cfg.autoUpd);
     logf("[Settings] auto-update: %s", cfg.autoUpd ? "on" : "off");
-  }
-  if (req["dev"].is<bool>() && req["dev"].as<bool>() != cfg.dev) {
-    cfg.dev = req["dev"].as<bool>();
-    prefs.putBool("dev", cfg.dev);
-    logf("[Settings] developer mode: %s", cfg.dev ? "on" : "off");
-    if (cfg.token.length() && !tgBlocked && WiFi.isConnected()) {
-      tgSetCommands();
-      send(cfg.dev ? L("개발자 모드를 켰어요. /update 로 펌웨어를 원격 업데이트할 수 있어요.",
-                       "Developer mode is on. Use /update to update the firmware remotely.")
-                   : L("개발자 모드를 껐어요. 펌웨어 업데이트는 설정 페이지에서 USB로만 돼요.",
-                       "Developer mode is off. Firmware updates now work only from the settings page over USB."),
-           kbMain());
-    }
   }
 }
 
