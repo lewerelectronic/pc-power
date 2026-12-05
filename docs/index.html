@@ -212,7 +212,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <p class="hint" data-i18n="agentHint">누워서 폰으로 PC 마우스를 움직여요 (유튜브 클릭·스크롤 정도). 이 PC에 작은 프로그램을 설치하면 텔레그램 <b>🖱️ 마우스</b> 버튼이 터치패드 링크를 보내 줘요. 폰과 PC가 다른 와이파이여도, 밖에서 모바일 데이터로도 연결돼요. 홈 화면에 추가하면 아이콘만 눌러 바로 연결돼요.</p>
       <div class="row"><a class="btn primary agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe" data-i18n="agentDl">PC 프로그램 다운로드 (윈도우)</a></div>
       <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b> → 관리자 확인 창 <b>예</b> (방화벽 허용 — 모바일 데이터로도 붙게)</li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요</li></ol>
-      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">🧪 지금은 실험 버전이에요: 위의 <b>실험 버전 받기</b>를 켜고 펌웨어 2.4.0 이상 + PC 프로그램 1.1.0 이상을 받아 주세요 (안정 버전 1.0.x는 같은 와이파이에서만 돼요). 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 자세한 건 사용 설명서 9장.</p>
+      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">보드 펌웨어 2.4.0 이상이 필요해요. 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 5G에서 연결이 안 되면 중계를 켜요. 자세한 건 사용 설명서 9장.</p>
     </div>
 
     <div class="card locked" id="cardAdv">
@@ -356,7 +356,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="m-touch">9. 폰 터치패드 (PC 마우스)</h2>
-    <p>🧪 <b>실험 버전 기능이에요.</b> 설정 탭 펌웨어 카드의 <b>실험 버전 받기</b>를 켜고 펌웨어 <b>2.4.0 이상</b>, PC 프로그램 <b>1.1.0 이상</b>을 받아 주세요.</p>
+    <p>보드 펌웨어 <b>2.4.0 이상</b>, PC 프로그램 <b>1.2 이상</b>이 필요해요.</p>
     <p>침대에서 폰으로 PC 마우스를 움직이는 기능이에요. 유튜브 클릭·스크롤·재생 정도를 생각하면 돼요 (게임용은 아니에요). PC에 작은 프로그램을 설치해야 해요. 폰과 PC가 <b>다른 와이파이여도, 밖에서 모바일 데이터로도</b> 연결돼요.</p>
     <h3>9-1. 설치</h3>
     <ol>
@@ -400,17 +400,19 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ol>
     <p>자동 로그인을 켜면 전원만 켜도 바로 로그인돼요. 집에서 다른 사람이 PC를 만질 수 있다면 켜지 않는 게 좋아요.</p>
     <h3>9-4. 중계 켜기 (5G 등에서 연결이 안 될 때)</h3>
-    <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. 내 클라우드플레어 계정을 쓰는데, 터치패드는 데이터를 아주 조금만 써서 무료 사용량(월 1,000GB) 안에서 충분해요. 직통이 되는 곳에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
+    <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. <b>내 클라우드플레어 계정</b>을 쓰고, 한 번만 설정하면 돼요 (5분쯤). 직통이 되는 곳(집 와이파이 등)에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
+    <p><b>요금</b>: 매달 1,000GB까지 무료예요. 터치패드는 하루 1시간씩 한 달을 써도 1GB가 안 돼요. 가입할 때 결제 수단(카드·페이팔) 등록을 요구할 수 있는데, 무료 사용량을 넘을 때만 요금이 나와요.</p>
     <ol>
-      <li><a href="https://dash.cloudflare.com/sign-up">클라우드플레어 가입</a> (이메일 인증). 결제 수단 등록을 요구할 수 있는데, 터치패드 용량으로는 무료 범위를 넘지 않아요.</li>
-      <li><a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">TURN Server 화면</a>(왼쪽 메뉴 Realtime → <b>TURN Server</b>, RealtimeKit·Serverless SFU 아님) → <b>Create</b> → 이름은 아무거나 → 만들기.</li>
-      <li>Turn Token ID와 API Token이 나온 화면에서 <b>Ctrl+A → Ctrl+C</b> (통째로 복사).</li>
-      <li>PC 트레이 아이콘 → <b>중계 키 붙여넣기</b> → "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이에 "중계: 켜짐"이 보여요.</li>
+      <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 이메일·비밀번호로 가입하고, 인증 메일의 링크를 눌러요. "도메인(웹사이트) 추가" 화면이 나오면 건너뛰어요.</li>
+      <li><b>TURN 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">이 링크</a>를 눌러요. 직접 찾을 땐 왼쪽 메뉴 <b>Realtime</b> → <b>TURN Server</b>예요. 같은 메뉴의 RealtimeKit, Serverless SFU는 다른 기능이라 건드리지 않아요.</li>
+      <li><b>키 만들기</b>: <b>Create</b> → Name에 아무 이름(예: pc-touchpad) → 만들기. 화면에 <b>Turn Token ID</b>(영문·숫자 32자)와 <b>API Token</b>(64자)이 나와요. API Token은 이때 한 번만 보여 줘요.</li>
+      <li><b>복사</b>: 그 화면에서 <b>Ctrl+A → Ctrl+C</b>로 통째로 복사해요. 또는 메모장에 Turn Token ID와 API Token을 띄어서 한 줄로 적고, 그 줄을 복사해도 돼요.</li>
+      <li><b>붙여넣기</b>: PC 오른쪽 아래 트레이 아이콘을 오른쪽 클릭 → <b>중계 키 붙여넣기</b>. "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이 아이콘에 마우스를 올리면 "중계: 켜짐"이 보여요.</li>
     </ol>
     <ul>
-      <li>API Token은 그 화면에서 한 번만 보여 줘요. 잃어버리면 TURN 키를 새로 만들어서 다시 붙여 넣으면 돼요.</li>
-      <li>키는 이 PC에만 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
       <li>연결되면 터치패드 위쪽 지연 시간 옆에 <b>직통</b> 또는 <b>중계</b>가 표시돼요.</li>
+      <li>키는 이 PC에만 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
+      <li>"TURN 키가 맞지 않아요"가 뜨면: 키 ID와 토큰이 잘리지 않고 다 복사됐는지 확인해요. API Token을 잃어버렸거나 남에게 보였다면, TURN Server 화면에서 그 키를 지우고 새로 만들어 다시 붙여 넣어요.</li>
       <li>끄려면 트레이 → <b>중계 끄기</b>.</li>
     </ul>
     <h3>9-5. 안 될 때</h3>
@@ -422,7 +424,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
       <tr><td>트레이: "보드: USB에서 못 찾음"</td><td>보드가 PC USB에 꽂혀 있는지 확인해요.</td></tr>
       <tr><td>트레이: "설정 페이지가 사용 중"</td><td>이 설정 페이지를 닫으면 자동으로 다시 알려요.</td></tr>
-      <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 <b>실험 버전 받기</b>를 켜고 펌웨어를 업데이트해요 (2.4.0 이상).</td></tr>
+      <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 펌웨어를 업데이트해요 (2.4.0 이상).</td></tr>
       <tr><td>커서가 너무 느리거나 빨라요</td><td>⚙︎에서 감도를 조절해요. 윈도우 마우스 설정의 "포인터 정확도 향상"도 영향을 줘요.</td></tr>
     </table>
     <h3>9-6. 보안·제거</h3>
@@ -608,7 +610,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="e-touch">9. Phone touchpad (PC mouse)</h2>
-    <p>🧪 <b>This is an experimental feature.</b> Turn on <b>Get experimental versions</b> in the firmware card on the Settings tab, then get firmware <b>2.4.0 or later</b> and PC app <b>1.1.0 or later</b>.</p>
+    <p>Requires board firmware <b>2.4.0 or later</b> and PC app <b>1.2 or later</b>.</p>
     <p>Move the PC's mouse from your phone while you're in bed — think YouTube-level clicking, scrolling and playback (not for gaming). It needs a small program on the PC. It works <b>even on a different Wi-Fi, or outside on mobile data</b>.</p>
     <h3>9-1. Install</h3>
     <ol>
@@ -652,17 +654,19 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ol>
     <p>With automatic sign-in, just powering on signs you in. If other people can touch your PC at home, it's better not to turn it on.</p>
     <h3>9-4. Turn on the relay (if it won't connect on 5G etc.)</h3>
-    <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses your own Cloudflare account, and the touchpad uses so little data that the free allowance (1,000 GB/month) is plenty. Where a direct connection works it still connects directly; the relay is only used when direct fails.</p>
+    <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses <b>your own Cloudflare account</b> and is a one-time setup (about 5 minutes). Where a direct connection works (e.g. home Wi-Fi) it still connects directly; the relay is only used when direct fails.</p>
+    <p><b>Cost</b>: the first 1,000 GB each month are free. The touchpad uses under 1 GB a month even at an hour a day. Cloudflare may ask for a payment method (card or PayPal) when you sign up; you're only charged beyond the free allowance.</p>
     <ol>
-      <li><a href="https://dash.cloudflare.com/sign-up">Sign up for Cloudflare</a> (email verification). It may ask for a payment method; the touchpad won't exceed the free allowance.</li>
-      <li><a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">TURN Server page</a> (left menu Realtime → <b>TURN Server</b>, not RealtimeKit or Serverless SFU) → <b>Create</b> → any name → create.</li>
-      <li>On the page showing the Turn Token ID and API Token, press <b>Ctrl+A → Ctrl+C</b> (copy everything).</li>
-      <li>PC tray icon → <b>Paste relay key</b> → when "Relay is on ✅" appears, you're done. The tray shows "Relay: on".</li>
+      <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with your email and a password, then click the link in the verification email. If it asks you to add a domain (website), skip it.</li>
+      <li><b>Open the TURN page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">this link</a>. To find it yourself: left menu <b>Realtime</b> → <b>TURN Server</b>. RealtimeKit and Serverless SFU in the same menu are different features; leave them alone.</li>
+      <li><b>Create a key</b>: <b>Create</b> → any Name (e.g. pc-touchpad) → create. The page shows a <b>Turn Token ID</b> (32 letters/digits) and an <b>API Token</b> (64). The API Token is shown only this once.</li>
+      <li><b>Copy</b>: on that page press <b>Ctrl+A → Ctrl+C</b> to copy everything. Or write the Turn Token ID and API Token on one line in Notepad, separated by a space, and copy that line.</li>
+      <li><b>Paste</b>: right-click the tray icon at the bottom right of the PC → <b>Paste relay key</b>. When "Relay is on ✅" appears, you're done. Hovering over the tray icon shows "Relay: on".</li>
     </ol>
     <ul>
-      <li>The API Token is shown only once on that page. If you lose it, create a new TURN key and paste again.</li>
-      <li>The key is stored only on this PC, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
       <li>Once connected, <b>direct</b> or <b>relay</b> appears next to the latency at the top of the touchpad.</li>
+      <li>The key is stored only on this PC, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
+      <li>If "The TURN key didn't work" appears: check that the key ID and token were copied in full. If you lost the API Token or someone else saw it, delete that key on the TURN Server page, create a new one and paste again.</li>
       <li>To turn it off: tray → <b>Turn relay off</b>.</li>
     </ul>
     <h3>9-5. Troubleshooting</h3>
@@ -674,7 +678,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
       <tr><td>Tray: "Board: not found on USB"</td><td>Check that the board is plugged into the PC's USB.</td></tr>
       <tr><td>Tray: "settings page is using it"</td><td>Close this settings page and it retries automatically.</td></tr>
-      <tr><td>Tray: "firmware update needed"</td><td>Turn on <b>Get experimental versions</b> on the Settings tab and update the firmware (2.4.0 or later).</td></tr>
+      <tr><td>Tray: "firmware update needed"</td><td>Update the firmware from the Settings tab (2.4.0 or later).</td></tr>
       <tr><td>The pointer is too slow or fast</td><td>Adjust the speed under ⚙︎. Windows' "Enhance pointer precision" mouse setting also affects it.</td></tr>
     </table>
     <h3>9-6. Security and removal</h3>
@@ -1034,7 +1038,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     agentHint: 'Move the PC\'s mouse from your phone while lying down (YouTube-level clicking and scrolling). Install a small program on this PC and the Telegram <b>🖱️ Mouse</b> button sends you a touchpad link. Works even on a different Wi-Fi or on mobile data. Add it to your home screen to connect with one tap.',
     agentDl: 'Download the PC app (Windows)',
     agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b> → administrator prompt <b>Yes</b> (firewall, so it also connects on mobile data)</li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram</li>',
-    agentNote: '🧪 Experimental for now: turn on <b>Get experimental versions</b> above and get firmware 2.4.0+ and PC app 1.1.0+ (stable 1.0.x only works on the same Wi-Fi). While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). See chapter 9 of the user guide.',
+    agentNote: 'Requires board firmware 2.4.0 or later. While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). If it won\'t connect on 5G, turn on the relay. See chapter 9 of the user guide.',
     expLbl: '🧪 Get experimental versions', expHint: '(try new features first; they may be unstable)',
     expNote: 'When on, Telegram 🔄 Update, the USB install above and the PC app download include experimental builds. If the module is connected, it\'s saved on the module too. Turn it off to wait for the next stable release.',
     expOldFw: 'The connected module\'s firmware doesn\'t know the experimental channel. Install an experimental build over USB once with <b>Prepare update</b> → <b>Install / update firmware</b>; after that you can get them with 🔄 Update.',
