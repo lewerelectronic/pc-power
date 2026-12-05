@@ -1,6 +1,7 @@
 {
-  "version": "2.3.3.1",
+  "version": "2.3.4",
+  "stable": false,
   "file": "pcpower-app.bin",
-  "size": 1344288,
-  "md5": "2bb7b5cc1ac7d170d27452d008ccaa5f"
+  "size": 1342896,
+  "md5": "546c349dd1eef4e44dcb61e59fae8887"
 }
