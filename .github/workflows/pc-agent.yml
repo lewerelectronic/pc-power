@@ -38,6 +38,7 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --collect-submodules aiortc --collect-submodules aioice agent.py
 
       - name: 점검
+        timeout-minutes: 12
         shell: pwsh
         run: |
           python ci_smoke.py
@@ -46,8 +47,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "python selftest failed" }
 
           # exe 자체 점검 (WebRTC·암호 모듈이 묶였는지)
-          $p = Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--selftest" -Wait -PassThru
+          $p = Start-Process dist\PCRemoteTouchpad.exe -ArgumentList "--selftest" -PassThru
+          $done = $p.WaitForExit(120000)
           Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 20
+          if (-not $done) { taskkill /IM PCRemoteTouchpad.exe /F /T | Out-Null; throw "exe selftest timed out" }
           if ($p.ExitCode -ne 0) { throw "exe selftest failed ($($p.ExitCode))" }
 
           # 실제 ntfy.sh를 거쳐 '가짜 폰'이 exe와 연결되는지

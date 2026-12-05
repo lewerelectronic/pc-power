@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -36,6 +37,30 @@ MAX_SESSIONS = 3
 CONNECT_TIMEOUT_S = 30
 STALE_S = 90            # 이보다 오래된 신호 메시지는 무시 (ntfy 서버 시각 기준)
 UA = "PCRemoteTouchpad"
+
+
+# ---------------- asyncio ----------------
+def new_loop():
+    """윈도우 기본(Proactor) 루프에선 aioice가 UDP 소켓을 닫을 때 끝없이 기다리는 경우가 있어서 Selector 루프를 씀."""
+    if sys.platform == "win32":
+        return asyncio.SelectorEventLoop()
+    return asyncio.new_event_loop()
+
+
+def run(coro):
+    """asyncio.run과 같지만 위 루프로."""
+    if hasattr(asyncio, "Runner"):
+        with asyncio.Runner(loop_factory=new_loop) as r:
+            return r.run(coro)
+    return asyncio.run(coro)
+
+
+async def close_pc(pc, timeout=3):
+    """연결 닫기 — 혹시 멈춰도 timeout 뒤엔 넘어감."""
+    try:
+        await asyncio.wait_for(pc.close(), timeout)
+    except Exception:
+        pass
 
 
 # ---------------- 암호 ----------------
@@ -185,7 +210,7 @@ class PadService:
         self.sessions = {}
         self.seen = {}               # 처리한 세션 ID (중복 메시지 무시)
         self.error = None
-        self.loop = asyncio.new_event_loop()
+        self.loop = new_loop()
         self._lock = threading.Lock()
         threading.Thread(target=self.loop.run_forever, name="rtc", daemon=True).start()
 
@@ -341,10 +366,7 @@ class PadService:
         if not s:
             return
         log.info("session %s closed (%s)", sid[:8], why)
-        try:
-            await s.pc.close()
-        except Exception:
-            pass
+        await close_pc(s.pc)
         self.on_change()
 
     async def _close_all(self):
@@ -410,12 +432,12 @@ async def _selftest_async():
     await b.setLocalDescription(await b.createAnswer())
     await a.setRemoteDescription(RTCSessionDescription(b.localDescription.sdp, "answer"))
     reply = await asyncio.wait_for(got, 20)
-    await a.close()
-    await b.close()
+    await close_pc(a)
+    await close_pc(b)
     assert json.loads(reply) == {"t": "p", "n": 7}, reply
     assert ("move", 5, -3) in rec.ev, rec.ev
     return True
 
 
 def selftest():
-    return asyncio.run(_selftest_async())
+    return run(asyncio.wait_for(_selftest_async(), 60))

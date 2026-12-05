@@ -64,12 +64,12 @@ async def main(secret_b64, ntfy):
     reply = await asyncio.wait_for(got, 30)
     print(f"datachannel reply after {time.time() - t0:.1f}s: {reply}")
     assert json.loads(reply) == {"t": "p", "n": 4242}
-    await pc.close()
+    await rtcpad.close_pc(pc)
     sub.stop()
     return True
 
 
 if __name__ == "__main__":
-    ok = asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else rtcpad.NTFY))
+    ok = rtcpad.run(asyncio.wait_for(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else rtcpad.NTFY), 90))
     print("phone test OK" if ok else "phone test FAILED")
     sys.exit(0 if ok else 1)
