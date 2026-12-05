@@ -43,6 +43,7 @@ jobs:
         run: |
           python ci_smoke.py
           if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
+          python -c "import nettest; print('network check (info only):', nettest.udp_inbound_test())"
           python -c "import rtcpad; assert rtcpad.selftest(); print('python selftest OK')"
           if ($LASTEXITCODE -ne 0) { throw "python selftest failed" }
 

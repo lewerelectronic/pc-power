@@ -22,10 +22,11 @@ import threading
 import time
 
 import c3link
+import nettest
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -49,6 +50,12 @@ T = {
         "firewall": "방화벽 허용 (밖에서 연결이 안 될 때)",
         "fw_ok": "방화벽을 허용했어요. 폰에서 다시 연결해 보세요.",
         "fw_no": "방화벽 허용이 안 됐어요.",
+        "nettest": "네트워크 진단 (밖에서 오는 연결)",
+        "net_open": "네트워크 진단: 밖에서 오는 연결이 열려 있어요 ✅\nPC 쪽은 문제없어요.",
+        "net_filtered": "네트워크 진단: 밖에서 오는 연결이 막혀 있어요 ⚠\n"
+                        "윈도우 방화벽을 허용했는데도 막히면 백신 방화벽(V3·알약 등)이나 공유기·회선이 막는 거예요.",
+        "net_unknown": "네트워크 진단: 확인 서버에 닿지 않아서 판단하지 못했어요.",
+        "net_warn": "⚠ 밖에서 오는 연결 막힘",
         "already": "이미 실행 중이에요. 화면 오른쪽 아래 트레이 아이콘을 확인해 주세요.",
         "installed": "설치 완료! 텔레그램에서 🖱️ 마우스를 눌러 보세요.",
         "started": "실행 중이에요. 텔레그램에서 🖱️ 마우스를 누르면 폰이 터치패드가 돼요.",
@@ -87,6 +94,12 @@ T = {
         "firewall": "Allow through firewall (if it won't connect from outside)",
         "fw_ok": "Firewall allowed. Try connecting from your phone again.",
         "fw_no": "The firewall wasn't allowed.",
+        "nettest": "Network check (incoming connections)",
+        "net_open": "Network check: incoming connections from outside are open ✅\nThe PC side is fine.",
+        "net_filtered": "Network check: incoming connections from outside are blocked ⚠\n"
+                        "If the Windows firewall is already allowed, an antivirus firewall or your router/line is blocking it.",
+        "net_unknown": "Network check: couldn't reach the test server, so it couldn't tell.",
+        "net_warn": "⚠ Incoming connections blocked",
         "already": "It's already running. Check the tray icon at the bottom right of the screen.",
         "installed": "Installed! Tap 🖱️ Mouse in Telegram.",
         "started": "Running. Tap 🖱️ Mouse in Telegram to use your phone as a touchpad.",
@@ -153,6 +166,7 @@ class Agent:
         self.kick = threading.Event()       # 즉시 다시 알리기
         self.tray = None
         self.notified = set()
+        self.net = None                     # 밖에서 오는 UDP: open | filtered | unknown
         if args.mock or not IS_WIN:
             inj = MockInjector(args.mock_log)
         else:
@@ -180,6 +194,8 @@ class Agent:
                 "none": t["board_none"], "busy": t["board_busy"], "old": t["board_old"],
                 "err": t["board_err"].format(e=st.board_err), "wait": t["board_wait"],
             }[st.board])
+        if self.net == "filtered":
+            lines.append(t["net_warn"])
         return lines
 
     def icon_state(self):
@@ -298,6 +314,8 @@ class Agent:
             import winsys
             ok = winsys.add_firewall_rule()
             self.notify("fw_ok" if ok else "fw_no", once=False)
+            if ok:
+                self.run_nettest(True)
         threading.Thread(target=work, daemon=True).start()
 
     def check_firewall(self):
@@ -305,6 +323,25 @@ class Agent:
         if winsys.running_installed() and not winsys.firewall_rule_ok():
             log.info("firewall rule missing")
             self.notify("fw_missing")
+        self.run_nettest(False)
+
+    def run_nettest(self, always=True):
+        try:
+            r = nettest.udp_inbound_test()
+        except Exception as e:
+            log.warning("network check failed: %s", e)
+            r = {"result": "unknown"}
+        log.info("network check (incoming UDP from new addresses): %s", r)
+        self.net = r["result"]
+        self.refresh()
+        key = "net_" + self.net
+        if always:
+            self.notify(key, once=False)
+        elif self.net == "filtered":
+            self.notify(key)
+
+    def do_nettest(self, *_):
+        threading.Thread(target=self.run_nettest, daemon=True).start()
 
     def do_autostart(self, *_):
         import winsys
@@ -343,12 +380,13 @@ class Agent:
         info = lambda i: I(lambda _: (self.status_lines() + [""])[i], None, enabled=False,
                            visible=lambda _: len(self.status_lines()) > i)
         menu = pystray.Menu(
-            info(0), info(1),
+            info(0), info(1), info(2),
             pystray.Menu.SEPARATOR,
             I(t["resend"], self.do_resend),
             I(t["copy"], self.do_copy),
             I(t["newlink"], self.do_newlink),
             I(t["firewall"], self.do_firewall),
+            I(t["nettest"], self.do_nettest),
             I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
             I(t["logs"], self.do_logs),
             pystray.Menu.SEPARATOR,
