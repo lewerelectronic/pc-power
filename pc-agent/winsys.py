@@ -1,4 +1,4 @@
-"""윈도우 시스템 연동: 중복 실행 방지, 설치(복사·자동 실행), 메시지 상자."""
+"""윈도우 시스템 연동: 중복 실행 방지, 설치(복사·자동 실행), 방화벽, 메시지 상자."""
 import ctypes
 import logging
 import os
@@ -139,22 +139,60 @@ def set_autostart(on, exe=None):
                 pass
 
 
-# ---------- 방화벽: 예전 버전(1.0.x, 와이파이 직결)이 만든 규칙 정리용 ----------
-def firewall_rule_exists():
+# ---------- 방화벽: 이 프로그램의 UDP 받기 허용 (모든 네트워크 종류) ----------
+# 폰이 모바일 데이터(통신사 NAT)로 붙을 때는 폰이 보내는 연결 확인 패킷이 PC 입장에선 '처음 보는 곳'에서 와서
+# 윈도우 방화벽이 막음 → WebRTC 직통이 안 됨. 이 프로그램(exe)의 UDP만 허용하면 됨 (WebRTC가 인증·암호화).
+# 윈도우가 띄우는 '액세스 허용' 창은 개인 네트워크만 체크돼 있고, 취소하면 차단 규칙을 만들어서 직접 규칙을 넣음.
+def _rule_output():
     try:
-        r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE_NAME}"],
+        r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE_NAME}", "verbose"],
                            capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=10)
-        return r.returncode == 0
+        return r.stdout if r.returncode == 0 else b""
     except Exception:
+        return b""
+
+
+def firewall_rule_exists():
+    return bool(_rule_output())
+
+
+def firewall_rule_ok():
+    """이 프로그램용 UDP 허용 규칙이 있는지 (예전 1.0.x의 TCP 규칙은 안 침)."""
+    return b"UDP" in _rule_output()
+
+
+def _run_elevated_cmd(cmdline, done, wait_s=40):
+    """UAC 확인 창을 띄워 관리자 권한으로 cmd 실행. done()이 참이 되면 True, 거절·시간 초과면 False."""
+    rc = shell32.ShellExecuteW(None, "runas", "cmd.exe", "/c " + cmdline, None, 0)
+    if not rc or rc <= 32:
         return False
+    end = time.time() + wait_s
+    while time.time() < end:
+        time.sleep(1)
+        if done():
+            return True
+    return False
+
+
+def add_firewall_rule(exe=None):
+    exe = exe or (installed_exe() if frozen() else current_exe())
+    fw = "netsh advfirewall firewall"
+    cmd = (f'{fw} delete rule name=all program="{exe}" >nul 2>&1 & '      # 윈도우가 만든 차단 규칙까지 정리
+           f'{fw} delete rule name="{RULE_NAME}" >nul 2>&1 & '
+           f'{fw} add rule name="{RULE_NAME}" dir=in action=allow protocol=UDP program="{exe}" profile=any')
+    ok = _run_elevated_cmd(cmd, firewall_rule_ok)
+    log.info("firewall rule %s", "added" if ok else "not added")
+    return ok
 
 
 def remove_firewall_rule():
     """규칙이 남아 있을 때만 관리자 확인 창을 띄워 지움 (제거할 때)."""
     if not firewall_rule_exists():
         return True
+    exe = installed_exe()
+    fw = "netsh advfirewall firewall"
     rc = shell32.ShellExecuteW(None, "runas", "cmd.exe",
-                               f'/c netsh advfirewall firewall delete rule name="{RULE_NAME}"', None, 0)
+                               f'/c {fw} delete rule name="{RULE_NAME}" & {fw} delete rule name=all program="{exe}"', None, 0)
     return bool(rc) and rc > 32
 
 
@@ -208,7 +246,7 @@ def launch(exe, *args):
 
 
 def uninstall_later():
-    """자동 실행(+예전 방화벽 규칙) 제거 후, 이 프로그램이 끝나면 설치 폴더를 지움."""
+    """자동 실행·방화벽 규칙 제거 후, 이 프로그램이 끝나면 설치 폴더를 지움."""
     set_autostart(False)
     remove_firewall_rule()
     for k in (True, False):

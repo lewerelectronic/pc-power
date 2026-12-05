@@ -211,7 +211,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <h2><span class="num">🖱</span><span data-i18n="agentTitle">폰 터치패드 (선택)</span> <span class="chip" id="chipAgent">—</span></h2>
       <p class="hint" data-i18n="agentHint">누워서 폰으로 PC 마우스를 움직여요 (유튜브 클릭·스크롤 정도). 이 PC에 작은 프로그램을 설치하면 텔레그램 <b>🖱️ 마우스</b> 버튼이 터치패드 링크를 보내 줘요. 폰과 PC가 다른 와이파이여도, 밖에서 모바일 데이터로도 연결돼요. 홈 화면에 추가하면 아이콘만 눌러 바로 연결돼요.</p>
       <div class="row"><a class="btn primary agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe" data-i18n="agentDl">PC 프로그램 다운로드 (윈도우)</a></div>
-      <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b></li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요 (처음 연결할 때 윈도우 방화벽 창이 뜨면 <b>허용</b>)</li></ol>
+      <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b> → 관리자 확인 창 <b>예</b> (방화벽 허용 — 모바일 데이터로도 붙게)</li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요</li></ol>
       <p class="hint" style="margin-bottom:0" data-i18n="agentNote">🧪 지금은 실험 버전이에요: 위의 <b>실험 버전 받기</b>를 켜고 펌웨어 2.4.0 이상 + PC 프로그램 1.1.0 이상을 받아 주세요 (안정 버전 1.0.x는 같은 와이파이에서만 돼요). 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 자세한 건 사용 설명서 9장.</p>
     </div>
 
@@ -362,9 +362,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ol>
       <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">PC 프로그램 다운로드</a> (PCRemoteTouchpad.exe, 윈도우 10/11)</li>
       <li>받은 파일을 실행해요. "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b>을 눌러요. 서명이 없는 개인 제작 프로그램이라 뜨는 거예요. 백신이 막으면 예외로 허용해 주세요.</li>
-      <li>"설치할까요?"에 <b>예</b>. 예전 버전이 실행 중이면 알아서 끄고 바꿔요.</li>
+      <li>"설치할까요?"에 <b>예</b> → 이어서 뜨는 관리자 확인 창에서 <b>예</b>. 폰이 모바일 데이터로도 붙을 수 있게 방화벽에서 이 프로그램을 허용해요. 예전 버전이 실행 중이면 알아서 끄고 바꿔요.</li>
       <li>화면 오른쪽 아래 트레이에 아이콘이 생기면 끝이에요. 다음부터는 윈도우에 로그인하면 알아서 실행돼요. 꺼 놨다면 시작 메뉴의 <b>PC 원격 터치패드</b>로 다시 켜요.</li>
-      <li>처음 연결할 때 "Windows 보안 경고(방화벽)" 창이 뜨면 <b>허용</b>을 눌러요. 안 눌러도 대부분 연결되지만, 허용하면 더 잘 붙어요.</li>
     </ol>
     <h3>9-2. 쓰기</h3>
     <p>텔레그램에서 <b>🖱️ 마우스</b>를 누르고, 답장으로 온 링크를 열면 폰이 터치패드가 돼요. 위쪽에 초록 점과 함께 지연 시간(ms)이 보이면 연결된 거예요.</p>
@@ -405,7 +404,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><th>증상</th><th>확인할 것</th></tr>
       <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>트레이 아이콘이 있는지 확인해요. 없으면 시작 메뉴에서 <b>PC 원격 터치패드</b>를 켜요. 방금 켰다면 10초쯤 뒤에 다시 눌러요.</td></tr>
       <tr><td>"PC가 응답하지 않아요"</td><td>PC와 PC 프로그램이 켜져 있는지 확인해요 (원격으로 켰다면 윈도우 로그인까지 됐는지, 9-3). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
-      <tr><td>"PC는 찾았는데 직통 연결이 안 돼요"</td><td>양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이, 일부 모바일 데이터). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 다시 해 봐요. 윈도우 방화벽 창에서 <b>허용</b>했는지도 확인해요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
+      <tr><td>"PC는 찾았는데 직통 연결이 안 돼요"</td><td>먼저 PC 트레이 메뉴 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
       <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
       <tr><td>트레이: "보드: USB에서 못 찾음"</td><td>보드가 PC USB에 꽂혀 있는지 확인해요.</td></tr>
       <tr><td>트레이: "설정 페이지가 사용 중"</td><td>이 설정 페이지를 닫으면 자동으로 다시 알려요.</td></tr>
@@ -601,9 +600,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ol>
       <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">Download the PC app</a> (PCRemoteTouchpad.exe, Windows 10/11)</li>
       <li>Run the downloaded file. If "Windows protected your PC" appears, click <b>More info → Run anyway</b>. It appears because this is an unsigned, self-made program. If your antivirus blocks it, allow it as an exception.</li>
-      <li>Answer <b>Yes</b> to "Install?". If an older version is running, it's closed and replaced automatically.</li>
+      <li>Answer <b>Yes</b> to "Install?", then <b>Yes</b> in the administrator prompt. This allows the app through the firewall so your phone can connect on mobile data too. If an older version is running, it's closed and replaced automatically.</li>
       <li>When an icon appears in the tray at the bottom right, you're done. From then on it starts when you sign in to Windows. If you quit it, start <b>PC Remote Touchpad</b> from the Start menu.</li>
-      <li>If a "Windows Security Alert" (firewall) window appears on the first connection, click <b>Allow</b>. It usually connects either way, but allowing it helps.</li>
     </ol>
     <h3>9-2. Use</h3>
     <p>Tap <b>🖱️ Mouse</b> in Telegram and open the link in the reply. Your phone becomes a touchpad. A green dot with a latency (ms) at the top means it's connected.</p>
@@ -644,7 +642,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><th>Symptom</th><th>What to check</th></tr>
       <tr><td>"The PC app isn't running"</td><td>Check for the tray icon. If it's missing, start <b>PC Remote Touchpad</b> from the Start menu. If you just started it, try again in about 10 seconds.</td></tr>
       <tr><td>"Your PC isn't answering"</td><td>Make sure the PC and the PC app are running (after a remote power-on, check that Windows signed in, 9-3). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
-      <tr><td>"Found your PC, but a direct connection couldn't be made"</td><td>Both networks block direct connections (some office/school Wi-Fi, some mobile carriers). Switch the phone between Wi-Fi and mobile data and try again. Also check that you clicked <b>Allow</b> in the Windows firewall window. Since no relay server is used, it may not work on such networks.</td></tr>
+      <tr><td>"Found your PC, but a direct connection couldn't be made"</td><td>First use PC tray menu → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. Since no relay server is used, it may not work on such networks.</td></tr>
       <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
       <tr><td>Tray: "Board: not found on USB"</td><td>Check that the board is plugged into the PC's USB.</td></tr>
       <tr><td>Tray: "settings page is using it"</td><td>Close this settings page and it retries automatically.</td></tr>
@@ -1007,7 +1005,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     agentTitle: 'Phone touchpad (optional)',
     agentHint: 'Move the PC\'s mouse from your phone while lying down (YouTube-level clicking and scrolling). Install a small program on this PC and the Telegram <b>🖱️ Mouse</b> button sends you a touchpad link. Works even on a different Wi-Fi or on mobile data. Add it to your home screen to connect with one tap.',
     agentDl: 'Download the PC app (Windows)',
-    agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b></li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram (if a Windows firewall window appears on the first connection, click <b>Allow</b>)</li>',
+    agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b> → administrator prompt <b>Yes</b> (firewall, so it also connects on mobile data)</li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram</li>',
     agentNote: '🧪 Experimental for now: turn on <b>Get experimental versions</b> above and get firmware 2.4.0+ and PC app 1.1.0+ (stable 1.0.x only works on the same Wi-Fi). While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). See chapter 9 of the user guide.',
     expLbl: '🧪 Get experimental versions', expHint: '(try new features first; they may be unstable)',
     expNote: 'When on, Telegram 🔄 Update, the USB install above and the PC app download include experimental builds. If the module is connected, it\'s saved on the module too. Turn it off to wait for the next stable release.',

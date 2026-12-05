@@ -8,7 +8,8 @@
    그다음은 WebRTC로 폰↔PC 직통 연결 (자세한 건 rtcpad.py)
 
 실행 파일(.exe)을 처음 실행하면 %LOCALAPPDATA%\\PCRemoteTouchpad 에 복사하고
-윈도우 로그인 시 자동 실행되게 등록. (예전 버전과 달리 방화벽 규칙이 필요 없음)
+윈도우 로그인 시 자동 실행되게 등록, 방화벽에 이 프로그램의 UDP 받기 허용 (UAC 한 번 —
+폰이 모바일 데이터로 붙을 때 필요)
 """
 import argparse
 import base64
@@ -24,7 +25,7 @@ import c3link
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -38,9 +39,16 @@ T = {
         "app": "PC 원격 터치패드",
         "install_q": "PC 원격 터치패드를 설치할까요?\n\n"
                      "• 이 PC에 복사하고, 윈도우에 로그인하면 자동으로 실행돼요\n"
-                     "• 폰과 PC가 다른 와이파이여도 연결돼요 (밖에서 5G로도)",
+                     "• 폰과 PC가 다른 와이파이여도 연결돼요 (밖에서 5G로도)\n"
+                     "• 밖에서도 연결되게 방화벽을 허용해요 → 다음에 뜨는 관리자 확인 창에서 '예'를 눌러 주세요",
         "update_q": "새 버전으로 업데이트할까요? (v{v})\n실행 중인 이전 버전은 자동으로 꺼져요.",
         "install_fail": "설치하지 못했어요: {e}",
+        "fw_declined": "방화벽을 허용하지 않아서 밖에서(모바일 데이터 등) 연결이 안 될 수 있어요.\n"
+                       "트레이 아이콘 메뉴의 '방화벽 허용'에서 다시 할 수 있어요.",
+        "fw_missing": "방화벽이 허용돼 있지 않아서 폰이 모바일 데이터로는 연결이 안 될 수 있어요.\n트레이 메뉴 → '방화벽 허용'을 눌러 주세요.",
+        "firewall": "방화벽 허용 (밖에서 연결이 안 될 때)",
+        "fw_ok": "방화벽을 허용했어요. 폰에서 다시 연결해 보세요.",
+        "fw_no": "방화벽 허용이 안 됐어요.",
         "already": "이미 실행 중이에요. 화면 오른쪽 아래 트레이 아이콘을 확인해 주세요.",
         "installed": "설치 완료! 텔레그램에서 🖱️ 마우스를 눌러 보세요.",
         "started": "실행 중이에요. 텔레그램에서 🖱️ 마우스를 누르면 폰이 터치패드가 돼요.",
@@ -69,9 +77,16 @@ T = {
         "app": "PC Remote Touchpad",
         "install_q": "Install PC Remote Touchpad?\n\n"
                      "• Copies itself to this PC and starts automatically when you sign in to Windows\n"
-                     "• Works even when your phone is on a different Wi-Fi (or on mobile data)",
+                     "• Works even when your phone is on a different Wi-Fi (or on mobile data)\n"
+                     "• Allows it through the firewall so it connects from outside → click 'Yes' in the administrator prompt that follows",
         "update_q": "Update to the new version? (v{v})\nThe running older version will be closed automatically.",
         "install_fail": "Installation failed: {e}",
+        "fw_declined": "The firewall wasn't allowed, so your phone may not connect from outside (e.g. on mobile data).\n"
+                       "You can do it later from the tray icon menu → 'Allow through firewall'.",
+        "fw_missing": "The firewall isn't allowed, so your phone may not connect on mobile data.\nTray menu → 'Allow through firewall'.",
+        "firewall": "Allow through firewall (if it won't connect from outside)",
+        "fw_ok": "Firewall allowed. Try connecting from your phone again.",
+        "fw_no": "The firewall wasn't allowed.",
         "already": "It's already running. Check the tray icon at the bottom right of the screen.",
         "installed": "Installed! Tap 🖱️ Mouse in Telegram.",
         "started": "Running. Tap 🖱️ Mouse in Telegram to use your phone as a touchpad.",
@@ -278,6 +293,19 @@ class Agent:
         self.kick.set()
         self.notify("newlinked", once=False)
 
+    def do_firewall(self, *_):
+        def work():
+            import winsys
+            ok = winsys.add_firewall_rule()
+            self.notify("fw_ok" if ok else "fw_no", once=False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def check_firewall(self):
+        import winsys
+        if winsys.running_installed() and not winsys.firewall_rule_ok():
+            log.info("firewall rule missing")
+            self.notify("fw_missing")
+
     def do_autostart(self, *_):
         import winsys
         winsys.set_autostart(not winsys.autostart_enabled(),
@@ -320,6 +348,7 @@ class Agent:
             I(t["resend"], self.do_resend),
             I(t["copy"], self.do_copy),
             I(t["newlink"], self.do_newlink),
+            I(t["firewall"], self.do_firewall),
             I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
             I(t["logs"], self.do_logs),
             pystray.Menu.SEPARATOR,
@@ -352,6 +381,7 @@ class Agent:
             icon.visible = True
             self.refresh()
             self.notify("installed" if self.args.installed else "started")
+            threading.Thread(target=self.check_firewall, daemon=True).start()
 
         self.build_tray()
         self.tray.run(setup=setup)
@@ -419,6 +449,9 @@ def run_installer(t):
         log.exception("install failed")
         winsys.msgbox(t["install_fail"].format(e=e), t["app"], winsys.MB_ICONWARN)
         return
+    if not winsys.firewall_rule_ok():
+        if not winsys.add_firewall_rule(exe):
+            winsys.msgbox(t["fw_declined"], t["app"], winsys.MB_ICONWARN)
     winsys.launch(exe, "--installed")
 
 

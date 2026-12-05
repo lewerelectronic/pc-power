@@ -208,6 +208,28 @@ class Subscription:
 
 
 # ---------------- WebRTC ----------------
+def cand_summary(sdp):
+    """SDP의 ICE 후보 요약 (로그용): host 1.2.3.4 / host mdns / srflx 5.6.7.8 …"""
+    out = []
+    for line in sdp.splitlines():
+        if not line.startswith("a=candidate:"):
+            continue
+        f = line.split()
+        try:
+            addr, typ = f[4], f[f.index("typ") + 1]
+        except (ValueError, IndexError):
+            continue
+        if addr.endswith(".local"):
+            addr = "mdns"
+        elif ":" in addr:
+            addr = "v6"
+        item = f"{typ} {addr}"
+        if item not in out:
+            out.append(item)
+    return ", ".join(out) or "none"
+
+
+
 class Session:
     def __init__(self, sid, pc):
         self.sid, self.pc = sid, pc
@@ -293,7 +315,7 @@ class PadService:
         for k, v in list(self.seen.items()):
             if time.time() - v > 3600:
                 self.seen.pop(k, None)
-        log.info("offer from phone (session %s)", sid[:8])
+        log.info("offer from phone (session %s): %s", sid[:8], cand_summary(sdp))
         asyncio.run_coroutine_threadsafe(self._answer(link, sid, sdp, z), self.loop)
 
     # ----- WebRTC (rtc 루프) -----
@@ -317,7 +339,8 @@ class PadService:
             await pc.setLocalDescription(answer)              # aiortc는 여기서 후보를 다 모음
             reply = {"k": "answer", "s": sid, "f": "pc", "ts": int(time.time() * 1000),
                      "sdp": pc.localDescription.sdp}
-            log.info("answer ready in %.1fs (%d bytes)", time.monotonic() - t0, len(reply["sdp"]))
+            log.info("answer ready in %.1fs (%d bytes): %s", time.monotonic() - t0, len(reply["sdp"]),
+                     cand_summary(reply["sdp"]))
         except Exception as e:
             log.exception("answer failed")
             reply = {"k": "error", "s": sid, "f": "pc", "ts": int(time.time() * 1000), "e": str(e)[:200]}
@@ -373,6 +396,8 @@ class PadService:
     async def _expire(self, sid):
         s = self.sessions.get(sid)
         if s and not s.connected:
+            log.info("session %s: no direct path in %ds (firewall, or both sides behind strict NAT)",
+                     sid[:8], CONNECT_TIMEOUT_S)
             await self._drop(sid, "timeout")
 
     async def _drop_if(self, sid, why):

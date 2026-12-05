@@ -59,7 +59,7 @@ tools/publish_firmware.py     빌드 결과를 안정/실험 채널에 반영 (f
 - **PWA**: `pad/manifest.webmanifest`(start_url `./?app=1`, standalone) + 아이콘. 링크(#k=)로 열면 localStorage에 저장하고 주소창에서 지움 → 홈 화면 아이콘(주소에 k 없음)은 저장된 걸로 바로 연결. 아이폰 홈 화면 앱은 사파리와 저장 공간이 따로라 처음 한 번 "링크 넣기" 화면에서 붙여넣기. ⚙︎ → 링크 바꾸기
 - PC를 원격으로 켜고 바로 쓰려면 윈도우 자동 로그인 필요 (PC 프로그램은 로그인 때 시작, 로그인 화면은 조작 불가)
 - 텔레그램 봇은 보드만 씀 (getUpdates 한 곳). PC 프로그램은 봇 토큰을 몰라요.
-- exe 첫 실행: `%LOCALAPPDATA%\PCRemoteTouchpad`로 복사, HKCU Run 자동 실행, 시작 메뉴 바로가기. 방화벽 규칙·관리자 권한 필요 없음. 새 exe를 실행하면 돌던 이전 버전을 끄고 덮어씀. 트레이: 상태, 다시 알리기, 링크 복사, **새 링크 만들기**(예전 링크 끊기)
+- exe 첫 실행: `%LOCALAPPDATA%\PCRemoteTouchpad`로 복사, HKCU Run 자동 실행, 시작 메뉴 바로가기. 방화벽: 이 exe의 UDP 받기 허용 규칙(모든 프로필, UAC 한 번) — 폰이 통신사 NAT(5G) 뒤에 있으면 폰의 연결 확인 패킷이 PC 입장에선 처음 보는 주소라 윈도우 방화벽이 막음. 윈도우 기본 '액세스 허용' 창은 개인 네트워크만이고 취소하면 차단 규칙을 만들어서, 그 exe의 규칙을 지우고 새로 넣음. 새 exe를 실행하면 돌던 이전 버전을 끄고 덮어씀. 트레이: 상태, 다시 알리기, 링크 복사, **새 링크 만들기**(예전 링크 끊기)
 - 서명 안 된 exe라 SmartScreen 경고가 떠요 (판매하려면 코드 서명 인증서 고려). PyInstaller exe는 백신이 오탐하기도 해요.
 - 다운로드: 안정 https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe · 실험 https://github.com/lewerelectronic/pc-power/releases/download/pc-agent-exp/PCRemoteTouchpad.exe
 - 로컬 테스트(윈도우 아니어도 됨): `pip install -r pc-agent/requirements.txt` 후 `python pc-agent/agent.py --mock --no-tray --no-serial` → 링크가 출력되고, 입력 대신 로그로 기록. `--selftest`는 WebRTC·암호 자체 점검
@@ -121,6 +121,7 @@ XIAO ESP32C3는 GPIO4가 `D2` 핀이에요. PC357(미니 플랫)도 핀 순서�
 
 ## 바뀐 점
 
+- **PC 프로그램 v1.1.1 (실험)**: 폰이 5G일 때 직통 연결이 안 되던 것 — 윈도우 방화벽이 폰의 연결 확인 패킷을 막아서. 설치 때 이 프로그램의 UDP 받기 허용(UAC), 트레이 '방화벽 허용', 연결 후보 요약을 로그에
 - **v2.4.0 (실험)** + **PC 프로그램 v1.1.0 (실험)**: 폰 터치패드를 WebRTC 직통으로 바꿈 — 와이파이가 달라도, 밖에서 모바일 데이터로도 연결. 와이파이 직결(내부망 HTTP 서버)·방화벽 규칙 삭제. 터치패드 페이지는 GitHub Pages(`pad/`), 처음 연결 정보는 ntfy.sh로 암호화해서 교환, 지연(ms) 표시 · 링크 고정(PC에 저장, 수동 교체) + 터치패드 PWA(홈 화면 아이콘으로 바로 연결, 아이폰은 처음 한 번 붙여넣기) · 시리얼 `agent{pad}`로 변경 · 업데이트 채널 분리: 설정 페이지 **실험 버전 받기**(`set{exp}`), ota.json `"exp"`, `manifest-exp.json`, Release `pc-agent-exp` · 실험 빌드는 버전 뒤 (실험) · 설명서 9장·12장
 - **v2.3.4 (stable)**: 자동 업데이트 기능 삭제 → 업데이트는 수동만(🔄 업데이트·USB). 잘 돌아가는 보드가 예상치 못하게 바뀌지 않게 · 검증된 빌드 표시 `FW_STABLE` → 📊 상태·업데이트 안내·설정 페이지에서 버전 뒤 (stable), ota.json·manifest에 `stable` 필드
 - **v2.3.3.1**: 펌웨어 변경사항 없음 (더미 업데이트, 텔레그램 🔄 업데이트 확인용) · 웹 설치 창의 Erase device를 "기기 지우기 (처음 설치하거나 문제가 있을 때만 체크)"로 바꾸고 업데이트 땐 체크하지 말라는 안내 추가 (한/영)
