@@ -212,7 +212,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <p class="hint" data-i18n="agentHint">누워서 폰으로 PC 마우스를 움직여요 (유튜브 클릭·스크롤 정도). 이 PC에 작은 프로그램을 설치하면 텔레그램 <b>🖱️ 마우스</b> 버튼이 터치패드 링크를 보내 줘요. 폰과 PC가 다른 와이파이여도, 밖에서 모바일 데이터로도 연결돼요. 홈 화면에 추가하면 아이콘만 눌러 바로 연결돼요.</p>
       <div class="row"><a class="btn primary agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe" data-i18n="agentDl">PC 프로그램 다운로드 (윈도우)</a></div>
       <ol class="hint" style="margin-top:12px;padding-left:20px" data-i18n="agentSteps"><li>받은 파일 실행 → "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b> (서명 없는 개인 제작 프로그램이라 떠요)</li><li>"설치할까요?" <b>예</b> → 관리자 확인 창 <b>예</b> (방화벽 허용 — 모바일 데이터로도 붙게)</li><li>트레이에 아이콘이 생기면 끝. 텔레그램에서 🖱️ 마우스를 눌러 보세요</li></ol>
-      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">보드 펌웨어 2.4.0 이상이 필요해요. 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 5G에서 연결이 안 되면 중계를 켜요. 자세한 건 사용 설명서 9장.</p>
+      <p class="hint" style="margin-bottom:0" data-i18n="agentNote">보드 펌웨어 2.4.0 이상이 필요해요. 이 페이지가 기기와 연결돼 있는 동안엔 PC 프로그램이 보드에 링크를 알리지 못해요 (닫으면 자동으로 다시 알려요). 5G에서 연결이 안 되면 중계를 켜요 (내 클라우드플레어 계정으로 한 번 설정 — 조금 번거롭지만 내 키로만 돌고 내용은 끝까지 암호화돼요). 자세한 건 사용 설명서 9장.</p>
     </div>
 
     <div class="card locked" id="cardAdv">
@@ -401,6 +401,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <p>자동 로그인을 켜면 전원만 켜도 바로 로그인돼요. 집에서 다른 사람이 PC를 만질 수 있다면 켜지 않는 게 좋아요.</p>
     <h3>9-4. 중계 켜기 (5G 등에서 연결이 안 될 때)</h3>
     <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. <b>내 클라우드플레어 계정</b>을 쓰고, 한 번만 설정하면 돼요 (5분쯤). 직통이 되는 곳(집 와이파이 등)에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
+    <p><b>조금 번거로운 대신 보안이 단단해요.</b> 남의 서버나 공용 중계를 같이 쓰지 않고 <b>내 계정·내 키</b>로만 돌아가요. 키는 내 PC에만 암호화돼서 저장되고, 터치패드 내용은 폰과 PC 사이에서 처음부터 끝까지 암호화돼 있어서 중계하는 클라우드플레어도 내용을 볼 수 없어요. 폰에는 1시간이 지나면 못 쓰는 출입증만 가요.</p>
     <p><b>요금</b>: 매달 1,000GB까지 무료예요. 터치패드는 하루 1시간씩 한 달을 써도 1GB가 안 돼요. 가입할 때 결제 수단(카드·페이팔) 등록을 요구할 수 있는데, 무료 사용량을 넘을 때만 요금이 나와요.</p>
     <ol>
       <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 이메일·비밀번호로 가입하고, 인증 메일의 링크를 눌러요. "도메인(웹사이트) 추가" 화면이 나오면 건너뛰어요.</li>
@@ -655,6 +656,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <p>With automatic sign-in, just powering on signs you in. If other people can touch your PC at home, it's better not to turn it on.</p>
     <h3>9-4. Turn on the relay (if it won't connect on 5G etc.)</h3>
     <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses <b>your own Cloudflare account</b> and is a one-time setup (about 5 minutes). Where a direct connection works (e.g. home Wi-Fi) it still connects directly; the relay is only used when direct fails.</p>
+    <p><b>A bit more setup, but solid security.</b> No shared or third-party relay: it runs only on <b>your own account and key</b>. The key is stored encrypted only on your PC, and the touchpad data is encrypted end to end between your phone and PC, so even Cloudflare, which relays it, can't read it. Your phone only gets a pass that stops working after an hour.</p>
     <p><b>Cost</b>: the first 1,000 GB each month are free. The touchpad uses under 1 GB a month even at an hour a day. Cloudflare may ask for a payment method (card or PayPal) when you sign up; you're only charged beyond the free allowance.</p>
     <ol>
       <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with your email and a password, then click the link in the verification email. If it asks you to add a domain (website), skip it.</li>
@@ -1038,7 +1040,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     agentHint: 'Move the PC\'s mouse from your phone while lying down (YouTube-level clicking and scrolling). Install a small program on this PC and the Telegram <b>🖱️ Mouse</b> button sends you a touchpad link. Works even on a different Wi-Fi or on mobile data. Add it to your home screen to connect with one tap.',
     agentDl: 'Download the PC app (Windows)',
     agentSteps: '<li>Run the downloaded file → if "Windows protected your PC" appears, click <b>More info → Run anyway</b> (it\'s an unsigned, self-made program)</li><li>"Install?" <b>Yes</b> → administrator prompt <b>Yes</b> (firewall, so it also connects on mobile data)</li><li>When the tray icon appears, you\'re done. Tap 🖱️ Mouse in Telegram</li>',
-    agentNote: 'Requires board firmware 2.4.0 or later. While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). If it won\'t connect on 5G, turn on the relay. See chapter 9 of the user guide.',
+    agentNote: 'Requires board firmware 2.4.0 or later. While this page is connected to the module, the PC app can\'t send its link to the board (it retries automatically after you close the page). If it won\'t connect on 5G, turn on the relay (a one-time setup with your own Cloudflare account — a bit more work, but it runs only on your key and the data stays encrypted end to end). See chapter 9 of the user guide.',
     expLbl: '🧪 Get experimental versions', expHint: '(try new features first; they may be unstable)',
     expNote: 'When on, Telegram 🔄 Update, the USB install above and the PC app download include experimental builds. If the module is connected, it\'s saved on the module too. Turn it off to wait for the next stable release.',
     expOldFw: 'The connected module\'s firmware doesn\'t know the experimental channel. Install an experimental build over USB once with <b>Prepare update</b> → <b>Install / update firmware</b>; after that you can get them with 🔄 Update.',
