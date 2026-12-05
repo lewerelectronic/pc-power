@@ -1,6 +1,6 @@
 {
   "name": "PC 원격 전원",
-  "version": "2.3.4",
+  "version": "2.4.1",
   "new_install_prompt_erase": true,
   "builds": [
     {

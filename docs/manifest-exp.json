@@ -1,21 +1,21 @@
 {
   "name": "PC 원격 전원",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-C3",
       "parts": [
         {
-          "path": "firmware/pcpower-exp-boot.bin",
+          "path": "firmware/pcpower-boot.bin",
           "offset": 0
         },
         {
-          "path": "firmware/pcpower-exp-main.bin",
+          "path": "firmware/pcpower-main.bin",
           "offset": 57344
         }
       ]
     }
   ],
-  "stable": false
+  "stable": true
 }
