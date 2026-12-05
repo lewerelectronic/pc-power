@@ -12,9 +12,9 @@
  * - 인증서: 코어 내장 Mozilla CA 묶음 → 텔레그램 인증서가 바뀌어도 계속 동작
  * - 폰 터치패드 마우스: PC 프로그램(pc-agent)이 USB로 자기 주소(IP·포트·토큰)를 알려 주면 RAM에만 보관,
  *   🖱️ 마우스 버튼을 누르면 그 링크를 답장 (PC가 꺼지거나 10분 넘게 소식 없으면 지움)
- * - 펌웨어 업데이트: 설정 페이지에서 USB로, 또는 텔레그램으로 원격 설치:
- *     🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
- *     자동 업데이트(기본 켜짐, 설정 페이지에서 끌 수 있음): PC가 켜졌다 꺼지고 10분 동안 PC도 꺼져 있고 명령도 없으면 확인
+ * - 펌웨어 업데이트는 수동만 (잘 돌아가는 보드가 저절로 바뀌지 않게, 자동 업데이트 없음):
+ *     텔레그램 🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
+ *     또는 설정 페이지에서 USB로. 검증된 빌드는 FW_STABLE = true → 버전 뒤에 (stable) 표시
  *     새 펌웨어는 5분 안에 텔레그램 연결에 성공해야 확정, 못 하면(또는 재부팅 반복) 이전 버전으로 롤백
  *
 
@@ -27,9 +27,9 @@
  *
  * USB 설정 프로토콜 (115200, 줄 단위)
  *   요청: {"id":1,"cmd":"info|scan|wifi|token|pair|unpair|set|reboot|reset|agent", ...}
- *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"autoUpd":bool}
+ *         set: {"txLow":bool} / {"lang":"ko"|"en"}
  *         agent: {"ip":"192.168.0.10","port":8765,"token":"..."} — PC 프로그램이 주기적으로 보냄
- *                (설정 페이지 사용으로 치지 않음 → 자동 업데이트·통신 재시작 보류 안 함)
+ *                (설정 페이지 사용으로 치지 않음 → 통신 재시작 보류 안 함)
  *   응답: @{"id":1,"ok":true,...}   이벤트: @{"evt":"hello|wifi|paired|pair_expired",...}
  *   '@'로 시작하지 않는 줄은 로그 (영어)
  */
@@ -58,7 +58,8 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.3.3.1";
+static const char* FW_VERSION = "2.3.4";
+static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
@@ -80,9 +81,6 @@ constexpr uint32_t STUCK_MS       = 30UL * 60 * 1000;  // 이 시간 동안 통�
 constexpr uint32_t SERIAL_QUIET_MS = 10UL * 60 * 1000; // 설정 페이지 사용 중엔 재시작 보류
 constexpr long     MAX_AGE_S      = 120;   // 이보다 오래된 명령은 실행 안 함
 constexpr uint32_t OTA_VERIFY_MS  = 5UL * 60 * 1000;   // 새 펌웨어가 이 안에 텔레그램 연결 못 하면 롤백
-constexpr uint32_t AUTO_IDLE_MS   = 10UL * 60 * 1000;  // 자동 업데이트: PC 꺼짐·명령 없음 유지 시간
-constexpr uint32_t AUTO_GAP_MS    = 6UL * 3600 * 1000; // 자동 업데이트 확인 최소 간격
-constexpr uint32_t PC_SAMPLE_MS   = 30000;             // 자동 업데이트용 PC 상태 확인 주기
 constexpr uint32_t AGENT_TTL_MS   = 10UL * 60 * 1000;  // PC 프로그램 주소 유효 시간 (프로그램은 3분마다 다시 보냄)
 
 // 텔레그램 버튼 (언어별)
@@ -115,7 +113,6 @@ HTTPClient http;
 struct Config {
   String ssid, pass, token, bot, owner, ownerName, lang;
   bool txLow = false;
-  bool autoUpd = true;           // 자동 업데이트 (PC가 꺼지고 10분 동안 안 쓰면)
 } cfg;
 
 time_t bootEpoch = 0;          // 보드가 켜진 시각 (NTP 맞춘 뒤 계산)
@@ -136,15 +133,10 @@ RTC_NOINIT_ATTR uint32_t restartWhy;   // 소프트웨어 재시작 이유 (재�
 uint32_t bootWhy = 0;                  // 이번 부팅에서 읽어 둔 restartWhy
 
 // 원격 업데이트
-struct OtaInfo { String version, url, md5; size_t size = 0; } otaOffer;  // /update 확인 대기 중인 버전
+struct OtaInfo { String version, url, md5; size_t size = 0; bool stable = false; } otaOffer;  // /update 확인 대기 중인 버전
 bool otaVerifying = false;     // 방금 설치된 새 펌웨어: 텔레그램 연결 확인 전
 uint32_t otaVerifyUntil = 0;
 String otaNote;                // 업데이트 결과 알림 (부팅 알림 대신 보냄)
-uint32_t lastCmdAt = 0;        // 주인이 마지막으로 명령한 시각
-bool pcWasOn = false;          // 자동 업데이트: PC가 켜졌다 꺼진 걸 감지
-bool autoArmed = false;
-uint32_t pcOffSince = 0;
-uint32_t lastAutoCheck = 0;
 
 String pairCode;
 uint32_t pairUntil = 0;
@@ -238,7 +230,6 @@ void loadConfig() {
   cfg.ownerName = prefs.getString("ownerName", "");
   cfg.lang      = prefs.getString("lang", "ko");
   cfg.txLow     = prefs.getBool("txLow", false);
-  cfg.autoUpd   = prefs.getBool("autoUpd", true);
 }
 
 void applyTxPower() {
@@ -427,8 +418,7 @@ String statusText() {
   } else {
     s += "\n보드 가동: " + String(up / 86400) + "일 " + String(up / 3600 % 24) + "시간 " + String(up / 60 % 60) + "분";
   }
-  s += String(L("\n펌웨어: v", "\nFirmware: v")) + FW_VERSION;
-  s += cfg.autoUpd ? L(" (자동 업데이트 켜짐)", " (auto-update on)") : L(" (자동 업데이트 꺼짐)", " (auto-update off)");
+  s += String(L("\n펌웨어: ", "\nFirmware: ")) + fwLabel();
   return s;
 }
 
@@ -531,6 +521,8 @@ void askConfirm(char action) {
 // 새 앱 이미지가 자기 검사(텔레그램 연결)를 끝낼 때까지 롤백 대기 상태로 둠 (코어 기본은 즉시 확정)
 extern "C" bool verifyRollbackLater() { return true; }
 
+String fwLabel() { return String("v") + FW_VERSION + (FW_STABLE ? " (stable)" : ""); }
+
 int verCmp(const String& a, const String& b) {   // "2.10.0" > "2.9.3", "2.3.1.1" > "2.3.1"
   int ia = 0, ib = 0;
   for (int i = 0; i < 4; i++) {
@@ -563,6 +555,7 @@ bool otaFetchInfo(OtaInfo& info) {
         info.version = d["version"] | "";
         info.md5 = d["md5"] | "";
         info.size = d["size"] | 0;
+        info.stable = d["stable"] | false;
         info.url = String(OTA_BASE) + (d["file"] | "pcpower-app.bin");
         ok = info.version.length() && info.md5.length() == 32 && info.size > 0;
       }
@@ -639,12 +632,12 @@ void otaBootCheck() {
   if (to.isEmpty()) return;
   String from = prefs.getString("otaFrom", "");
   if (to == FW_VERSION) {
-    otaNote = String(L("펌웨어를 업데이트했어요 ✅ v", "Firmware updated ✅ v")) + from + " → v" + to;
+    otaNote = String(L("펌웨어를 업데이트했어요 ✅ v", "Firmware updated ✅ v")) + from + " → " + fwLabel();
   } else {
-    prefs.putString("otaBad", to);          // 자동 업데이트는 이 버전을 건너뜀
+    prefs.putString("otaBad", to);          // 다음에 이 버전을 권할 때 경고
     otaNote = String(L("새 펌웨어(v", "The new firmware (v")) + to +
               L(")가 제대로 동작하지 않아서 이전 버전(v", ") didn't work properly, so it rolled back to v") + FW_VERSION +
-              L(")으로 되돌아왔어요. 자동 업데이트는 이 버전을 건너뛰어요.", ". Auto-update will skip that version.");
+              L(")으로 되돌아왔어요.", ".");
     logf("[OTA] rolled back from %s", to.c_str());
   }
   prefs.remove("otaTo");
@@ -672,56 +665,18 @@ void otaAsk() {
     return;
   }
   if (verCmp(FW_VERSION, info.version) >= 0) {
-    send(String(L("이미 최신 버전이에요 (v", "Already up to date (v")) + FW_VERSION + ")");
+    send(String(L("이미 최신 버전이에요 (", "Already up to date (")) + fwLabel() + ")");
     return;
   }
   otaOffer = info;
-  String t = String(L("새 펌웨어가 나왔어요: v", "New firmware: v")) + FW_VERSION + " → v" + info.version + "\n" +
+  String t = String(L("새 펌웨어가 나왔어요: v", "New firmware: v")) + FW_VERSION + " → v" + info.version +
+             (info.stable ? " (stable)" : "") + "\n" +
              L("업데이트할까요? 1분쯤 원격 켜기가 안 되고, 문제가 생기면 이전 버전으로 돌아와요. (1분 안에 눌러 주세요)",
                "Update now? Remote power-on is unavailable for about a minute, and it rolls back if something goes wrong. (Confirm within 1 minute)");
   if (prefs.getString("otaBad", "") == info.version)
     t += L("\n⚠ 전에 문제가 있어서 되돌렸던 버전이에요.", "\n⚠ This version was rolled back before.");
   long long id = tgSend(cfg.owner, t, en() ? KB_UPD_EN : KB_UPD_KO);
   if (id) confirmState = {true, id, millis() + CONFIRM_TTL_MS, 'u'};
-}
-
-// PC가 켜졌다 꺼지고, 10분 동안 PC도 꺼져 있고 명령도 없으면 새 버전 확인 (6시간에 한 번까지)
-void checkAutoUpdate() {
-  if (!cfg.autoUpd || cfg.owner.isEmpty() || otaVerifying) return;
-  static uint32_t lastSample = 0;
-  uint32_t now = millis();
-  if (lastSample && now - lastSample < PC_SAMPLE_MS) return;
-  lastSample = now;
-  if (pcIsOn()) {
-    pcWasOn = true;
-    autoArmed = false;
-    return;
-  }
-  if (pcWasOn) {
-    pcWasOn = false;
-    autoArmed = true;
-    pcOffSince = now;
-    logf("[OTA] PC turned off: auto-update check in 10 min if idle");
-  }
-  if (!autoArmed || now - pcOffSince < AUTO_IDLE_MS) return;
-  if (lastCmdAt && now - lastCmdAt < AUTO_IDLE_MS) return;
-  if (serialAt && now - serialAt < SERIAL_QUIET_MS) return;
-  if (pending.active || confirmState.active || tgLastCode != 200) return;
-  if (lastAutoCheck && now - lastAutoCheck < AUTO_GAP_MS) return;
-  autoArmed = false;
-  lastAutoCheck = now;
-  OtaInfo info;
-  if (!otaFetchInfo(info) || verCmp(FW_VERSION, info.version) >= 0) return;
-  if (prefs.getString("otaBad", "") == info.version) {
-    logf("[OTA] skipping %s (rolled back before)", info.version.c_str());
-    return;
-  }
-  send(String(L("PC가 꺼져 있어서 펌웨어를 업데이트할게요: v", "The PC is off, so I'm updating the firmware: v")) +
-       FW_VERSION + " → v" + info.version + "\n" +
-       L("1분쯤 원격 켜기가 안 돼요. 끝나면 알려 드릴게요.", "Remote power-on is unavailable for about a minute. I'll report back."));
-  String err = otaInstall(info);              // 성공하면 재시작
-  send(String(L("자동 업데이트에 실패했어요 (", "Auto-update failed (")) + err +
-       L("). 지금 버전 그대로 동작해요.", "). Still running the current version."));
 }
 
 bool agentFresh() { return agent.at && agent.ip.length() && millis() - agent.at < AGENT_TTL_MS; }
@@ -781,7 +736,6 @@ void handleMessage(JsonObject m) {
   }
 
   if (cfg.owner.isEmpty() || chat != cfg.owner) return;   // 주인 말고는 무시
-  lastCmdAt = millis();
 
   Act a = parseAct(text);
   if ((a == A_ON || a == A_OFF || a == A_FORCE) && !freshCommand(msgDate)) {
@@ -845,7 +799,6 @@ void handleCallback(JsonObject cq) {
     tgAnswerCallback(id, "");
     return;
   }
-  lastCmdAt = millis();
   if (data == "cancel") {
     if (confirmState.active && confirmState.msgId == msgId) confirmState.active = false;
     tgAnswerCallback(id, L("취소했어요", "Cancelled"));
@@ -967,7 +920,7 @@ void cmdInfo(JsonDocument& res) {
   res["pc"] = pcIsOn() ? "on" : "off";
   res["txLow"] = cfg.txLow;
   res["lang"] = cfg.lang;
-  res["autoUpd"] = cfg.autoUpd;
+  res["stable"] = FW_STABLE;
   res["otaReady"] = esp_ota_get_next_update_partition(nullptr) != nullptr;   // 원격 업데이트용 두 번째 영역 있음
   const esp_partition_t* run = esp_ota_get_running_partition();
   if (run) res["slot"] = run->label;
@@ -1115,11 +1068,6 @@ void cmdSet(JsonDocument& req) {
       tgSetCommands();
       send(L("봇 언어를 한국어로 바꿨어요.", "Bot language set to English."), kbMain());
     }
-  }
-  if (req["autoUpd"].is<bool>()) {
-    cfg.autoUpd = req["autoUpd"].as<bool>();
-    prefs.putBool("autoUpd", cfg.autoUpd);
-    logf("[Settings] auto-update: %s", cfg.autoUpd ? "on" : "off");
   }
 }
 
@@ -1290,7 +1238,6 @@ void loop() {
     else send(String(L("보드가 다시 켜졌어요: ", "The module restarted: ")) + resetReasonText() + "\n" + statusText(), kbMain());
     otaNote = "";
   }
-  checkAutoUpdate();
 
   static uint32_t lastAgentCheck = 0;       // PC가 꺼지거나 잠들면 예전 링크를 지움
   if (agent.at && millis() - lastAgentCheck >= 5000) {

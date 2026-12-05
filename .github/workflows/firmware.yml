@@ -34,15 +34,18 @@ jobs:
           cp firmware/.pio/build/pcpower/firmware.factory.bin docs/firmware/pcpower-factory.bin
           cp firmware/.pio/build/pcpower/firmware.bin docs/firmware/pcpower-app.bin
           VER=$(grep -oP 'FW_VERSION = "\K[^"]+' firmware/PCPowerSwitch/PCPowerSwitch.ino)
-          python3 - "$VER" <<'PY'
+          STABLE=$(grep -oP 'FW_STABLE = \K(true|false)' firmware/PCPowerSwitch/PCPowerSwitch.ino || echo false)
+          python3 - "$VER" "$STABLE" <<'PY'
           import hashlib, json, sys
           ver = sys.argv[1]
+          stable = sys.argv[2] == "true"
           p = "docs/manifest.json"
           m = json.load(open(p, encoding="utf-8"))
           m["version"] = ver
+          m["stable"] = stable
           json.dump(m, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
           app = open("docs/firmware/pcpower-app.bin", "rb").read()
-          ota = {"version": ver, "file": "pcpower-app.bin", "size": len(app),
+          ota = {"version": ver, "stable": stable, "file": "pcpower-app.bin", "size": len(app),
                  "md5": hashlib.md5(app).hexdigest()}
           json.dump(ota, open("docs/firmware/ota.json", "w", encoding="utf-8"), indent=2)
           PY

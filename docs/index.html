@@ -214,8 +214,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <h2 data-i18n="advTitle">고급 설정</h2>
       <label class="switch"><input type="checkbox" id="txLowChk" disabled> <span data-i18n="txLow">와이파이 출력 낮추기</span> <span class="hint" style="margin:0" data-i18n="txLowHint">(ESP32-C3 SuperMini에서 연결이 자주 끊길 때)</span></label>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-        <label class="switch"><input type="checkbox" id="autoUpdChk" disabled> <span data-i18n="autoUpd">자동 업데이트</span> <span class="hint" style="margin:0" data-i18n="autoUpdHint">(PC가 꺼지고 10분 동안 안 쓰면 새 버전 설치)</span></label>
-        <p class="hint" data-i18n="updHint">텔레그램 <b>🔄 업데이트</b> 버튼(또는 /update)으로 깃허브에 올라온 새 펌웨어를 원격으로 설치할 수 있어요. 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 저절로 돌아와요.</p>
+        <p class="hint" data-i18n="updHint">펌웨어는 직접 할 때만 바뀌어요 (자동 업데이트 없음). 텔레그램 <b>🔄 업데이트</b> 버튼(또는 /update)으로 깃허브에 올라온 새 펌웨어를 원격으로 설치할 수 있어요. 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 저절로 돌아와요. 버전 뒤의 <b>(stable)</b>은 검증된 빌드라는 표시예요. 잘 돌아가고 있으면 그대로 써도 돼요.</p>
         <p class="msg info" id="devNeedUsb" data-i18n="devNeedUsb">이 기기는 원격 업데이트를 지원하지 않는 예전 펌웨어예요. 위의 <b>펌웨어 설치·업데이트</b>로 한 번 업데이트하면 쓸 수 있어요.</p>
       </div>
       <div class="row" style="margin-top:12px">
@@ -425,7 +424,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h2 id="m-update">12. 업데이트·초기화</h2>
     <ul>
       <li><b>텔레그램으로 업데이트</b>: <b>🔄 업데이트</b> 버튼(또는 <b>/update</b>)을 누르면 새 펌웨어가 있는지 확인하고, 확인 버튼을 누르면 바로 설치해요. 1분쯤 원격 켜기가 안 되고, 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 돌아와요.</li>
-      <li><b>자동 업데이트 (기본 켜짐)</b>: PC가 꺼지고 10분 동안 안 쓸 때 새 버전을 알아서 설치하고 알려 줘요 (6시간에 한 번까지 확인). 설정 페이지 고급 설정에서 끌 수 있어요.</li>
+      <li><b>자동 업데이트는 없어요</b>: 잘 돌아가는 보드가 예상치 못하게 바뀌지 않도록, 펌웨어는 직접 업데이트할 때만 바뀌어요. 버전 뒤에 <b>(stable)</b>이 붙은 건 검증된 빌드예요. 잘 돌아가고 있으면 그대로 써도 돼요.</li>
       <li><b>USB로 업데이트</b>: 설정 탭 → 펌웨어 설치·업데이트. 이미 연결돼 있으면 "업데이트 준비"를 먼저 눌러요. "기기 지우기"는 체크하지 마세요. 설정은 그대로 남아요.</li>
       <li><b>다른 휴대폰으로 바꾸기</b>: 3단계 등록 QR을 다시 만들어 새 휴대폰으로 찍으면 돼요.</li>
       <li><b>이사·공유기 변경</b>: 1단계에서 새 와이파이로 연결하면 돼요.</li>
@@ -645,7 +644,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h2 id="e-update">12. Updates and reset</h2>
     <ul>
       <li><b>Update from Telegram</b>: tap <b>🔄 Update</b> (or send <b>/update</b>) to check for new firmware, then tap confirm to install it right away. Remote power-on is unavailable for about a minute, and if the new firmware can't reach Telegram within 5 minutes it rolls back.</li>
-      <li><b>Auto-update (on by default)</b>: installs new versions by itself once the PC has been off and unused for 10 minutes, and tells you (checks at most once every 6 hours). You can turn it off under Advanced on the settings page.</li>
+      <li><b>No auto-update</b>: so a working module never changes unexpectedly, firmware only changes when you update it yourself. <b>(stable)</b> after a version marks a verified build; if yours works fine, you can keep using it.</li>
       <li><b>Update over USB</b>: Settings tab → Install / update firmware. If connected, click "Prepare update" first. Don't tick "Erase device"; your settings stay.</li>
       <li><b>New phone</b>: create a new registration QR in step 3 and scan it with the new phone.</li>
       <li><b>Moving or new router</b>: connect to the new Wi-Fi in step 1.</li>
@@ -958,8 +957,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     fwRecover: 'If the install fails or the board isn\'t listed: unplug the USB, hold the board\'s <b>BOOT (B)</b> button while plugging it back in, then click install.',
     fwLatestLbl: 'Latest firmware:',
     advTitle: 'Advanced', txLow: 'Lower Wi-Fi transmit power', txLowHint: '(if an ESP32-C3 SuperMini keeps dropping)',
-    autoUpd: 'Auto-update', autoUpdHint: '(installs a new version once the PC has been off and unused for 10 minutes)',
-    updHint: 'The <b>🔄 Update</b> button (or /update) in Telegram installs new firmware published on GitHub remotely. If the new firmware can\'t reach Telegram within 5 minutes, it rolls back to the previous version by itself.',
+    updHint: 'Firmware only changes when you update it yourself (no auto-update). The <b>🔄 Update</b> button (or /update) in Telegram installs new firmware published on GitHub remotely. If the new firmware can\'t reach Telegram within 5 minutes, it rolls back to the previous version by itself. <b>(stable)</b> after a version marks a verified build; if your module works fine, you can keep using it.',
     devNeedUsb: 'This module runs older firmware without remote-update support. Update it once with <b>Install / update firmware</b> above to use it.',
     unpair: 'Unregister', reboot: 'Restart module', reset: 'Factory reset', logs: 'Show module log',
     footer: 'PC Remote Power settings',
@@ -1107,7 +1105,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   window.addEventListener('hashchange', routeHash);
   routeHash();
 
-  fetch('manifest.json').then((r) => r.json()).then((m) => { $('fwLatest').textContent = 'v' + m.version; }).catch(() => {});
+  fetch('manifest.json').then((r) => r.json()).then((m) => { $('fwLatest').textContent = 'v' + m.version + (m.stable ? ' (stable)' : ''); }).catch(() => {});
 
   // ---------- 메시지 ----------
   function say(id, text, kind) {
@@ -1262,7 +1260,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       ['cardWifi', 'cardBot', 'cardPair', 'cardAdv'].forEach((c) => $(c).classList.add('locked'));
       ['cardWifi', 'cardBot', 'cardPair'].forEach((c) => $(c).classList.remove('done'));
       setDisabled(['scanBtn', 'ssidInput', 'passInput', 'showPassBtn', 'wifiBtn', 'tokenInput', 'tokenBtn', 'botLangSel',
-        'pairBtn', 'txLowChk', 'autoUpdChk', 'unpairBtn', 'rebootBtn', 'resetBtn'], true);
+        'pairBtn', 'txLowChk', 'unpairBtn', 'rebootBtn', 'resetBtn'], true);
       ['wifiMsg', 'botMsg', 'pairMsg'].forEach(clearMsg);
       $('devNeedUsb').classList.remove('show');
       $('pairBox').classList.add('hidden');
@@ -1296,7 +1294,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       return;
     }
     const r = info, w = r.wifi || {}, g = r.tg || {};
-    $('chipStatus').textContent = 'v' + r.fw;
+    $('chipStatus').textContent = 'v' + r.fw + (r.stable ? ' (stable)' : '');
     $('chipStatus').className = 'chip ok';
     $('sPc').textContent = r.pc === 'on' ? t('pcOn') : t('pcOff');
     $('sWifi').textContent = w.connected ? `${w.ssid} (${w.rssi} dBm)` : (w.configured ? t('wifiOffline', { ssid: w.ssid }) : t('notSet'));
@@ -1308,7 +1306,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     }
     $('sBot').textContent = bot;
     $('sOwner').textContent = g.owner ? (g.ownerName || t('ownerYes')) : t('ownerNeed');
-    $('sFw').textContent = 'v' + r.fw;
+    $('sFw').textContent = 'v' + r.fw + (r.stable ? ' (stable)' : '');
     const botOk = g.configured && !g.blocked && !!g.bot;
     chip('chipWifi', !!w.connected, t('done'));
     chip('chipBot', botOk, '@' + (g.bot || ''));
@@ -1352,9 +1350,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     $('cardAdv').classList.remove('locked');
     $('txLowChk').checked = !!r.txLow;
     setDisabled(['txLowChk', 'rebootBtn', 'resetBtn'], false);
-    const otaOk = r.autoUpd !== undefined && r.otaReady !== false;   // 원격 업데이트가 없는 예전 펌웨어엔 이 값이 없음
-    $('autoUpdChk').checked = otaOk && r.autoUpd !== false;
-    $('autoUpdChk').disabled = !otaOk;
+    const otaOk = r.otaReady === true;   // 원격 업데이트가 없는 예전 펌웨어엔 이 값이 없음
     $('devNeedUsb').classList.toggle('show', !otaOk);
     $('unpairBtn').disabled = !g.owner;
     refreshTexts();
@@ -1506,10 +1502,6 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   // ---------- 고급 ----------
   $('txLowChk').onchange = async () => {
     try { await send('set', { txLow: $('txLowChk').checked }); } catch (e) {}
-  };
-  $('autoUpdChk').onchange = async () => {
-    try { await send('set', { autoUpd: $('autoUpdChk').checked }); } catch (e) {}
-    refreshInfo();
   };
   $('unpairBtn').onclick = async () => {
     if (!confirm(t('unpairConfirm'))) return;
