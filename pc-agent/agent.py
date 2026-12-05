@@ -1,5 +1,9 @@
 """PC 원격 터치패드 (PC Remote Touchpad) — PC 쪽 프로그램.
 
+1.3~ (실험): 백그라운드 서비스 방식 — 설치하면 서비스가 부팅 때부터 돌고(winsvc·supervisor),
+이 파일의 TrayClient는 상태 보기·설정만. 권한 분리는 childproc.py, 설치는 installer.py 참고.
+아래 Agent는 설치 없이 그 자리에서 돌리는 예전 방식 (테스트·개발용, --no-install).
+
 폰 브라우저를 터치패드로 써서 이 PC의 마우스·키를 움직임. 와이파이가 달라도, 밖에서 5G로도 됨.
 1) 비밀 링크를 처음 한 번 만들어 이 PC에 저장 (재부팅해도 같은 링크 → 폰 홈 화면 아이콘이 계속 동작)
    트레이 메뉴 '새 링크 만들기'를 누를 때만 바뀜
@@ -689,15 +693,23 @@ class TrayClient:
         import winsys
         if winsys.msgbox(self.t["svc_uninstall_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
             return
-        rc = winsys.run_elevated_wait(store.program_exe(), ["--uninstall-elevated"])
-        if rc != 0:
-            return
-        winsys.set_autostart(False)
+        was_auto = winsys.autostart_enabled()
+        winsys.set_autostart(False)                     # 제거 중에 이 트레이도 꺼지니까 먼저 정리
         for k in (True, False):
             try:
                 os.remove(winsys.shortcut_path(k))
             except OSError:
                 pass
+        try:
+            rc = winsys.run_elevated_wait(store.program_exe(), ["--uninstall-elevated"])
+        except OSError as e:
+            log.warning("uninstall: %s", e)
+            rc = None
+        if rc != 0:                                     # 취소·실패 → 원래대로
+            if was_auto:
+                winsys.set_autostart(True, store.program_exe())
+            winsys.make_shortcut(store.program_exe(), self.lang == "ko")
+            return
         self.quit()
 
     def quit(self, *_):
