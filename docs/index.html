@@ -405,8 +405,9 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <p><b>요금</b>: 매달 1,000GB까지 무료예요. 터치패드는 하루 1시간씩 한 달을 써도 1GB가 안 돼요. 가입할 때 결제 수단(카드·페이팔) 등록을 요구할 수 있는데, 무료 사용량을 넘을 때만 요금이 나와요.</p>
     <ol>
       <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 이메일·비밀번호로 가입하고, 인증 메일의 링크를 눌러요. "도메인(웹사이트) 추가" 화면이 나오면 건너뛰어요.</li>
-      <li><b>TURN 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">이 링크</a>를 눌러요. 직접 찾을 땐 왼쪽 메뉴 <b>Realtime</b> → <b>TURN Server</b>예요. 같은 메뉴의 RealtimeKit, Serverless SFU는 다른 기능이라 건드리지 않아요.</li>
-      <li><b>키 만들기</b>: <b>Create</b> → Name에 아무 이름(예: pc-touchpad) → 만들기. 화면에 <b>Turn Token ID</b>(영문·숫자 32자)와 <b>API Token</b>(64자)이 나와요. API Token은 이때 한 번만 보여 줘요.</li>
+      <li><b>키 만드는 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">이 링크</a>를 누르면 바로 <b>Create a TURN Server app</b> 화면이 열려요. (주소 중간의 긴 글자는 계정마다 달라서, 이 링크가 내 계정으로 알아서 바꿔 줘요. PC 트레이 메뉴의 <b>중계 키 만들기</b>도 같은 화면을 열어요.)<br>
+        링크가 안 되면 직접 찾아가요: 왼쪽 메뉴 <b>Build</b> 아래의 <b>Realtime</b>을 눌러 펼침 → <b>TURN Server</b> → 오른쪽 위(처음이면 가운데)의 <b>Create</b>. 계정 고르는 화면이 나오면 내 계정을 골라요. 같은 메뉴의 RealtimeKit, Serverless SFU, MoQ Relay는 다른 기능이라 건드리지 않아요.</li>
+      <li><b>키 만들기</b>: Name에 아무 이름(예: pc-touchpad)을 넣고 만들기. 화면에 <b>Turn Token ID</b>(영문·숫자 32자)와 <b>API Token</b>(64자)이 나와요. API Token은 이때 한 번만 보여 줘요.</li>
       <li><b>복사</b>: 그 화면에서 <b>Ctrl+A → Ctrl+C</b>로 통째로 복사해요. 또는 메모장에 Turn Token ID와 API Token을 띄어서 한 줄로 적고, 그 줄을 복사해도 돼요.</li>
       <li><b>붙여넣기</b>: PC 오른쪽 아래 트레이 아이콘을 오른쪽 클릭 → <b>중계 키 붙여넣기</b>. "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이 아이콘에 마우스를 올리면 "중계: 켜짐"이 보여요.</li>
     </ol>
@@ -661,8 +662,9 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <p><b>Cost</b>: the first 1,000 GB each month are free. The touchpad uses under 1 GB a month even at an hour a day. Cloudflare may ask for a payment method (card or PayPal) when you sign up; you're only charged beyond the free allowance.</p>
     <ol>
       <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with your email and a password, then click the link in the verification email. If it asks you to add a domain (website), skip it.</li>
-      <li><b>Open the TURN page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn">this link</a>. To find it yourself: left menu <b>Realtime</b> → <b>TURN Server</b>. RealtimeKit and Serverless SFU in the same menu are different features; leave them alone.</li>
-      <li><b>Create a key</b>: <b>Create</b> → any Name (e.g. pc-touchpad) → create. The page shows a <b>Turn Token ID</b> (32 letters/digits) and an <b>API Token</b> (64). The API Token is shown only this once.</li>
+      <li><b>Open the key creation page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">this link</a> to go straight to <b>Create a TURN Server app</b>. (The long part in the middle of the address differs per account; this link fills in yours. The PC tray menu's <b>Create a relay key</b> opens the same page.)<br>
+        If the link doesn't work, go there yourself: left menu, under <b>Build</b>, click <b>Realtime</b> to expand it → <b>TURN Server</b> → <b>Create</b> at the top right (or in the middle the first time). If it asks you to pick an account, pick yours. RealtimeKit, Serverless SFU and MoQ Relay in the same menu are different features; leave them alone.</li>
+      <li><b>Create a key</b>: enter any Name (e.g. pc-touchpad) and create. The page shows a <b>Turn Token ID</b> (32 letters/digits) and an <b>API Token</b> (64). The API Token is shown only this once.</li>
       <li><b>Copy</b>: on that page press <b>Ctrl+A → Ctrl+C</b> to copy everything. Or write the Turn Token ID and API Token on one line in Notepad, separated by a space, and copy that line.</li>
       <li><b>Paste</b>: right-click the tray icon at the bottom right of the PC → <b>Paste relay key</b>. When "Relay is on ✅" appears, you're done. Hovering over the tray icon shows "Relay: on".</li>
     </ol>

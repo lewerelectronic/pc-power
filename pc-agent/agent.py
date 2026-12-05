@@ -27,7 +27,7 @@ import relay
 from padproto import Dispatcher
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 STABLE = True           # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -60,7 +60,7 @@ T = {
         "relay_on": "중계: 켜짐 (클라우드플레어)",
         "relay_err": "중계: 키 확인 실패 ({e})",
         "relay_paste": "중계 키 붙여넣기 (클라우드플레어 TURN)",
-        "relay_page": "중계 키 만드는 화면 열기",
+        "relay_page": "중계 키 만들기 (클라우드플레어 열기)",
         "relay_off": "중계 끄기 (키 지우기)",
         "relay_ok": "중계를 켰어요 ✅\n직통이 안 되는 곳(통신사 5G 등)에선 클라우드플레어를 거쳐 연결돼요.",
         "relay_nokey": "클립보드에서 TURN 키를 못 찾았어요.\n클라우드플레어 TURN 키 화면에서 Ctrl+A → Ctrl+C로 통째로 복사한 다음 다시 눌러 주세요.\n"
@@ -114,7 +114,7 @@ T = {
         "relay_on": "Relay: on (Cloudflare)",
         "relay_err": "Relay: key check failed ({e})",
         "relay_paste": "Paste relay key (Cloudflare TURN)",
-        "relay_page": "Open the page to create a relay key",
+        "relay_page": "Create a relay key (open Cloudflare)",
         "relay_off": "Turn relay off (delete key)",
         "relay_ok": "Relay is on ✅\nWhere a direct connection isn't possible (e.g. mobile 5G), it connects through Cloudflare.",
         "relay_nokey": "No TURN key found in the clipboard.\nOn Cloudflare's TURN key page press Ctrl+A → Ctrl+C to copy everything, then try again.\n"

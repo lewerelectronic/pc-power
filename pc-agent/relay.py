@@ -25,7 +25,7 @@ log = logging.getLogger("relay")
 API = "https://rtc.live.cloudflare.com/v1/turn/keys/{id}/credentials/generate-ice-servers"
 FILE = "turn.json"
 TTL = 3600
-DASH_URL = "https://dash.cloudflare.com/?to=/:account/realtime/turn"
+DASH_URL = "https://dash.cloudflare.com/?to=/:account/realtime/turn/create"   # :account → 로그인한 계정으로 바뀜
 
 _ID_RES = [r"keys/([0-9a-f]{32})\b", r"Token ID\s*[:=]?\s*([0-9a-f]{32})\b", r"\b([0-9a-f]{32})\b"]
 _SECRET_RES = [r"Bearer\s+([0-9a-f]{64})\b", r"\b([0-9a-f]{64})\b"]
