@@ -186,6 +186,16 @@ def uninstall_elevated():
     _run(f'netsh advfirewall firewall delete rule name="{RULE_NAME}"')
     d = store.program_dir()
     kill_under(d)
+    for f in (store.LINK_FILE, relay.FILE):                 # 비밀값부터 확실히 지움
+        try:
+            os.remove(os.path.join(store.data_dir(), f))
+        except OSError:
+            pass
+    for h in list(logging.getLogger().handlers):            # 로그 파일을 잡고 있으면 폴더가 안 지워져서
+        if isinstance(h, logging.FileHandler) and os.path.normcase(h.baseFilename).startswith(
+                os.path.normcase(store.data_dir())):
+            logging.getLogger().removeHandler(h)
+            h.close()
     shutil.rmtree(store.data_dir(), ignore_errors=True)
     subprocess.Popen(["cmd.exe", "/c", f'timeout /t 3 /nobreak >nul & rmdir /s /q "{d}"'],
                      creationflags=CREATE_NO_WINDOW, close_fds=True)

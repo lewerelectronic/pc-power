@@ -78,6 +78,20 @@ def set_integrity(token, sid_str):
         _k32.LocalFree(psid)
 
 
+_advapi.LogonUserW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                               ctypes.POINTER(wintypes.HANDLE))
+_advapi.LogonUserW.restype = wintypes.BOOL
+
+
+def logon_local_service():
+    """LocalService 계정 토큰 (비밀번호 없음 → NULL로 넘겨야 해서 ctypes로)."""
+    h = wintypes.HANDLE()
+    if not _advapi.LogonUserW("LocalService", "NT AUTHORITY", None, LOGON32_LOGON_SERVICE, LOGON32_PROVIDER_DEFAULT,
+                              ctypes.byref(h)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return pywintypes.HANDLE(h.value)
+
+
 class WinProc:
     def __init__(self, hp, pid):
         self.hp, self.pid = hp, pid
@@ -136,8 +150,7 @@ class WinSpawner:
 
     def net(self):
         """LocalService 계정, 특권 전부 끔, 낮은 무결성. 창 없는 세션 0."""
-        tok = win32security.LogonUser("LocalService", "NT AUTHORITY", None, LOGON32_LOGON_SERVICE,
-                                      LOGON32_PROVIDER_DEFAULT)
+        tok = logon_local_service()
         try:
             rtok = win32security.CreateRestrictedToken(tok, DISABLE_MAX_PRIVILEGE, None, None, None)
         finally:
