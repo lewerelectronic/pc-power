@@ -186,7 +186,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <div class="card" id="cardFw">
       <h2><span class="num">⤓</span><span data-i18n="fwTitle">펌웨어 설치·업데이트</span></h2>
       <p class="hint" data-i18n="fwHint">처음 쓰는 보드에 설치하거나, 새 버전으로 업데이트할 때 써요. 업데이트해도 설정은 그대로 남아요.
-        설치 창에 <b>기기 지우기(Erase)</b>가 나오면 처음 설치할 때만 체크하고, 업데이트할 땐 체크하지 마세요.</p>
+        설치 창의 <b>기기 지우기(Erase device)</b>는 처음 설치하거나 문제가 있을 때만 체크해요. 업데이트할 땐 체크하지 않아야 설정이 남아요.</p>
       <div class="row">
         <button id="fwPrepBtn" class="hidden" data-i18n="fwPrep">업데이트 준비 (연결 해제)</button>
         <span id="fwInstallWrap">
@@ -950,7 +950,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     pairScan: 'Scan the QR with your phone camera, then tap <b>Start</b> in Telegram.',
     pairOpen: 'Open in Telegram on this PC', pairCodeLbl: 'Code', pairLeftLbl: 'expires in',
     fwTitle: 'Install or update firmware',
-    fwHint: 'Use this to install on a new board or update to a new version. Your settings stay after an update. If the installer offers <b>Erase device</b>, tick it only for a first install — never for an update.',
+    fwHint: 'Use this to install on a new board or update to a new version. Your settings stay after an update. Tick <b>Erase device</b> in the installer only for a first install or if something\'s wrong; leave it unticked for updates so your settings stay.',
     fwPrep: 'Prepare update (disconnect)', fwBtn: 'Install / update firmware',
     fwUnsupported: 'Firmware can\'t be installed in this browser. Use Chrome or Edge on a computer.',
     fwNotAllowed: 'Firmware can only be installed from an https address.',

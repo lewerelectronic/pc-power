@@ -777,15 +777,14 @@ import{e as t,_ as e,o as i,i as s,x as r,a,n as o,t as n,m as l,b as d,E as c,c
                   </ew-text-button>
                 </div>
               `}
-      `}return[i,e]}_renderAskErase(){return["Erase device",r`
+      `}return[i,e]}_renderAskErase(){return[document.documentElement.lang==="en"?"Erase device":"기기 지우기 (Erase device)",r`
       <div slot="content">
         <div>
-          Do you want to erase the device before installing
-          ${this._manifest.name}? All data on the device will be lost.
+          ${document.documentElement.lang==="en"?"Updating? Leave this unticked and continue: your Wi-Fi, bot and registration stay. Tick it only for a first install or if the module misbehaves. Erasing wipes all settings on the module.":"업데이트라면 체크하지 말고 다음으로 넘어가세요. 와이파이·봇·등록 설정이 그대로 남아요. 처음 설치하거나 보드가 이상할 때만 체크하세요. 지우면 보드의 설정이 모두 사라져요."}
         </div>
         <label class="formfield">
           <ew-checkbox touch-target="wrapper" class="danger"></ew-checkbox>
-          Erase device
+          ${document.documentElement.lang==="en"?"Erase device (only for a first install or if something\'s wrong)":"기기 지우기 (처음 설치하거나 문제가 있을 때만 체크)"}
         </label>
       </div>
       <div slot="actions">
