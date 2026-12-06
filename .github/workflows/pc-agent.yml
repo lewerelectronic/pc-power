@@ -64,8 +64,9 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "exe selftest failed ($($p.ExitCode))" }
 
           # 실제 ntfy.sh를 거쳐 '가짜 폰'이 exe와 연결되는지
+          # 비밀값이 '-'로 시작하면 옵션으로 읽혀서 --secret=값 형태로 넘김
           $secret = python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())"
-          Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret",$secret
+          Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret=$secret"
           Start-Sleep 8
           $ok = $false
           for ($i = 0; $i -lt 3 -and -not $ok; $i++) {

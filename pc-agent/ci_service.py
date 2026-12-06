@@ -63,7 +63,7 @@ def integrity(pid):
 
 def main():
     t0 = time.time()
-    rc = subprocess.call([EXE, "--setup-elevated", "--secret", SECRET])
+    rc = subprocess.call([EXE, "--setup-elevated", f"--secret={SECRET}"])     # '-'로 시작해도 옵션으로 안 읽히게
     check(rc == 0, f"setup-elevated exit code {rc} ({time.time() - t0:.0f}s)")
     check(os.path.exists(store.program_exe()), "program copied to " + store.program_dir())
     check(winsvc.service_pid() > 0, f"service running (pid {winsvc.service_pid()})")
