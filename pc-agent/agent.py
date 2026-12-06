@@ -31,7 +31,7 @@ import relay
 from padproto import Dispatcher, MockInjector
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -107,6 +107,9 @@ T = {
         "svc_fail": "처리하지 못했어요: {e}",
         "close_tray": "트레이 아이콘 닫기 (터치패드는 계속 동작)",
         "logon_input": "로그인 화면에서도 조작 (PIN 입력)",
+        "m_features": "기능",
+        "m_relay": "중계 (5G에서 연결이 안 될 때)",
+        "m_trouble": "문제 해결",
         "logon_line": "로그인 화면 조작: 켜짐",
         "logon_on_q": "로그인·잠금 화면에서도 폰으로 조작할 수 있게 할까요?\n\n"
                       "• 폰에서 PIN·비밀번호를 쳐서 로그인할 수 있어요 (어디에도 저장하지 않아요)\n"
@@ -182,6 +185,9 @@ T = {
         "svc_fail": "Couldn't do that: {e}",
         "close_tray": "Close tray icon (touchpad keeps working)",
         "logon_input": "Control the sign-in screen too (PIN)",
+        "m_features": "Features",
+        "m_relay": "Relay (if 5G can't connect)",
+        "m_trouble": "Troubleshooting",
         "logon_line": "Sign-in screen control: on",
         "logon_on_q": "Allow controlling the sign-in and lock screen from the phone?\n\n"
                       "• You can type your PIN or password on the phone to sign in (never stored)\n"
@@ -777,21 +783,28 @@ class TrayClient:
         I = pystray.MenuItem
         info = lambda i: I(lambda _: (self.status_lines() + [""] * 6)[i], None, enabled=False,
                            visible=lambda _: len(self.status_lines()) > i)
+        relay_on = lambda _: bool(((self.st or {}).get("relay") or {}).get("on"))
         menu = pystray.Menu(
             info(0), info(1), info(2), info(3), info(4), info(5),
             pystray.Menu.SEPARATOR,
-            I(t["resend"], self.do_resend),
-            I(t["copy"], self.do_copy),
-            I(t["newlink"], self.do_newlink),
+            I(t["copy"], self.do_copy),                                  # 제일 자주 쓰는 건 바로
             pystray.Menu.SEPARATOR,
-            I(t["relay_paste"], self.do_relay_paste),
-            I(t["relay_page"], self.do_relay_page),
-            I(t["relay_off"], self.do_relay_off, visible=lambda _: bool(((self.st or {}).get("relay") or {}).get("on"))),
-            I(t["logon_input"], self.do_logon_input, checked=lambda _: bool((self.st or {}).get("logon_input"))),
-            I(t["firewall"], self.do_firewall),
-            I(t["nettest"], self.do_nettest),
-            I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
-            I(t["logs"], self.do_logs),
+            I(t["m_features"], pystray.Menu(
+                I(t["logon_input"], self.do_logon_input, checked=lambda _: bool((self.st or {}).get("logon_input"))),
+                I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
+            )),
+            I(t["m_relay"], pystray.Menu(
+                I(t["relay_paste"], self.do_relay_paste),
+                I(t["relay_page"], self.do_relay_page),
+                I(t["relay_off"], self.do_relay_off, visible=relay_on),
+            )),
+            I(t["m_trouble"], pystray.Menu(
+                I(t["resend"], self.do_resend),
+                I(t["nettest"], self.do_nettest),
+                I(t["firewall"], self.do_firewall),
+                I(t["newlink"], self.do_newlink),
+                I(t["logs"], self.do_logs),
+            )),
             pystray.Menu.SEPARATOR,
             I(t["uninstall"], self.do_uninstall),
             I(t["close_tray"], self.quit),
