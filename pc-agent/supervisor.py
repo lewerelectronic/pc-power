@@ -125,6 +125,12 @@ class PopenSpawner:
     def input(self, session):
         return self._spawn(["--input", *self.input_args])
 
+    def console_session(self):
+        return "local"
+
+    def secure(self, session):
+        return self._spawn(["--secure-input", *self.input_args])
+
 
 class Supervisor:
     def __init__(self, spawner, version, ntfy=NTFY, pad_url=PAD_URL, serial=True, folder=None):
@@ -150,6 +156,14 @@ class Supervisor:
         self.dropped_at = 0.0
         self.inp_sent = (None, None)          # (네트워크 프로세스, 알려 준 입력 상태)
         self.fwd_count = 0
+        self.settings = store.load_settings(self.folder)
+        self.user_desk = None                 # 사용자 도우미가 본 화면: default | secure(잠금·UAC)
+        self.sec = None                       # 로그인 화면 입력 도우미 (켰을 때만)
+        self.sec_session = None
+        self.sec_desk = None                  # (데스크톱 이름, 맨 앞 프로그램)
+        self.sec_fail = 0
+        self.sec_next = 0.0
+        self.pin_times = []
         self.board = BoardSync(self.url) if serial else None
         self.started = time.time()
         threading.Thread(target=self._input_writer, name="input-writer", daemon=True).start()
@@ -256,19 +270,86 @@ class Supervisor:
             self.fwd_count = 0
             log.info("input helper started for %s (pid %s)", sess[1], proc.pid)
 
+    # ---------- 로그인·잠금 화면 (켰을 때만) ----------
+    def logon_input(self):
+        return bool(self.settings.get("logon_input"))
+
+    def _check_secure(self):
+        want = self.logon_input()
+        sess = None
+        if want:
+            try:
+                sess = self.spawner.console_session()
+            except Exception as e:
+                log.debug("console session: %s", e)
+        s = self.sec
+        if s and (not want or not s.alive() or sess != self.sec_session):
+            log.info("sign-in screen helper %s", "stopped (setting off)" if not want else
+                     ("ended" if not s.alive() else "restarting (session changed)"))
+            s.stop(1)
+            self.sec, self.sec_desk = None, None
+        if want and self.sec is None and sess is not None and time.time() >= self.sec_next:
+            try:
+                proc, w, r = self.spawner.secure(sess)
+            except Exception as e:
+                self.sec_fail += 1
+                delay = min(5 * 2 ** min(self.sec_fail, 5), 120)
+                self.sec_next = time.time() + delay
+                log.warning("could not start sign-in screen helper: %s (retry in %ds)", e, delay)
+                return
+            self.sec = Child("secure", proc, w, r, self._on_sec)
+            self.sec_session, self.sec_fail = sess, 0
+            log.info("sign-in screen helper started (session %s, pid %s)", sess, proc.pid)
+
+    def _on_sec(self, child, m):
+        t = m.get("t")
+        if t == "desk":
+            self.sec_desk = (str(m.get("d") or ""), str(m.get("fg") or "").lower())
+        elif t == "log":
+            log.log(int(m.get("lv") or logging.INFO), "secure: %s", str(m.get("m"))[:2000])
+
+    def _secure_screen(self):
+        """보안 화면(Winlogon)이면 맨 앞 프로그램 이름, 아니면 None. 로그인 화면 입력을 켰을 때만 알 수 있음."""
+        s, d = self.sec, self.sec_desk
+        if s and s.alive() and d and d[0].lower() == "winlogon":
+            return d[1]
+        return None
+
+    def route(self):
+        """지금 입력을 넣을 곳: 로그인·잠금 화면이면 로그인 화면 도우미, 바탕화면이면 사용자 도우미, 아니면 None."""
+        fg = self._secure_screen()
+        if fg is not None:
+            return self.sec if fg == "logonui.exe" else None        # UAC(consent.exe) 등은 절대 안 넣음
+        h = self.helper
+        if h and h.alive() and self.user_desk != "secure":
+            return h
+        return None
+
+    def screen(self):
+        """폰에 보여 줄 상태: ok | pin(로그인 화면, 입력 가능) | uac | login(로그인 전) | locked(잠금·보안 화면)"""
+        fg = self._secure_screen()
+        if fg is not None:
+            return "pin" if fg == "logonui.exe" else ("uac" if fg == "consent.exe" else "locked")
+        h = self.helper
+        if h and h.alive():
+            return "ok" if self.user_desk != "secure" else "locked"
+        return "login"
+
     def _sync_input_state(self):
-        """폰 화면에 '로그인 화면이라 조작 안 됨'을 띄울 수 있게 네트워크 프로세스에 알려 줌."""
+        """폰 화면에 지금 PC 화면 상태(로그인 화면·잠금·UAC)를 띄울 수 있게 네트워크 프로세스에 알려 줌."""
         n = self.net
         if not n or not n.alive():
             return
-        state = "ok" if (self.helper and self.helper.alive()) else "login"
+        state = self.screen()
         if self.inp_sent != (n, state):
             if n.send({"t": "inp", "s": state}):
                 self.inp_sent = (n, state)
                 log.info("input state → %s", state)
 
     def _on_helper(self, child, m):
-        if m.get("t") == "log":
+        if m.get("t") == "desk":
+            self.user_desk = m.get("d")
+        elif m.get("t") == "log":
             log.log(int(m.get("lv") or logging.INFO), "input: %s", str(m.get("m"))[:2000])
 
     def _input_writer(self):
@@ -277,19 +358,26 @@ class Supervisor:
                 m = self.inq.get(timeout=0.5)
             except queue.Empty:
                 continue
-            h = self.helper
-            if h is None or not h.alive():
+            target = self.route()
+            if target is None:
                 if time.time() - self.dropped_at > 60:
                     self.dropped_at = time.time()
-                    log.info("input dropped: no signed-in user (login screen comes in a later version)")
+                    log.info("input dropped: screen is %s", self.screen())
                 continue
-            if h.send(m):
+            if target is self.sec and m["t"] == "txt":
+                now = time.time()
+                self.pin_times = [x for x in self.pin_times if now - x < 300]
+                if len(self.pin_times) >= 5:
+                    log.warning("sign-in screen: text limit reached (5 per 5 min), dropped")
+                    continue
+                self.pin_times.append(now)
+            if target.send(m):
                 self.fwd_count += 1
                 if self.fwd_count in (1, 100, 1000) or self.fwd_count % 10000 == 0:
-                    log.info("inputs forwarded to helper: %d", self.fwd_count)
+                    log.info("inputs forwarded: %d (now to %s)", self.fwd_count, target.name)
 
     # ---------- 트레이·관리 요청 ----------
-    def ctl(self, req, trusted):
+    def ctl(self, req, trusted, admin=False):
         """트레이 프로그램 요청 처리. trusted=False면 상태만 (링크·키는 지금 로그인한 사용자/관리자만)."""
         c = req.get("c")
         if c == "status":
@@ -297,7 +385,9 @@ class Supervisor:
                     "net": "running" if (self.net and self.net.alive()) else "starting",
                     "input": bool(self.helper and self.helper.alive()),
                     "board": self.board.info() if self.board else None,
-                    "relay": {"on": self.turn.configured, "err": self.turn.error}, "up": int(time.time() - self.started)}
+                    "relay": {"on": self.turn.configured, "err": self.turn.error}, "up": int(time.time() - self.started),
+                    "logon_input": self.logon_input(), "screen": self.screen(),
+                    "secure": bool(self.sec and self.sec.alive())}
         if not trusted:
             return {"ok": False, "e": "denied"}
         if c == "url":
@@ -320,6 +410,14 @@ class Supervisor:
             self.turn.save(kid, sec)
             log.info("TURN key saved (id %s…)", kid[:6])
             return {"ok": True}
+        if c == "logon_input":
+            on = bool(req.get("on"))
+            if on and not admin:                     # 켜는 건 관리자만 (UAC 확인), 끄는 건 로그인 사용자도
+                return {"ok": False, "e": "admin"}
+            self.settings["logon_input"] = on
+            store.save_settings(self.settings, self.folder)
+            log.info("sign-in screen input turned %s", "ON" if on else "off")
+            return {"ok": True, "on": on}
         if c == "relay_clear":
             self.turn.clear()
             log.info("TURN key deleted")
@@ -337,11 +435,12 @@ class Supervisor:
             try:
                 self._check_net()
                 self._check_helper()
+                self._check_secure()
                 self._sync_input_state()
             except Exception:
                 log.exception("supervisor loop")
             self.stop_ev.wait(1)
-        for c in (self.net, self.helper):
+        for c in (self.net, self.helper, self.sec):
             if c:
                 c.stop(3)
         log.info("service stopped")

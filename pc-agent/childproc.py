@@ -23,6 +23,7 @@ import logging
 import os
 import sys
 import threading
+import time
 
 IS_WIN = sys.platform == "win32"
 
@@ -110,7 +111,7 @@ def run_net(debug=False, verbose_ice=False):
     ids = itertools.count(1)
     svc = None
     last = [None]
-    inp = {"in": "ok"}              # 서비스가 알려 줌: ok | login
+    inp = {"in": "ok"}              # 서비스가 알려 줌: ok | login | locked | pin | uac
 
     def ice_provider():
         n = next(ids)
@@ -149,7 +150,8 @@ def run_net(debug=False, verbose_ice=False):
                 p[1] = m.get("ice") or None
                 p[0].set()
         elif t == "inp":
-            inp["in"] = "login" if m.get("s") == "login" else "ok"
+            st = m.get("s")
+            inp["in"] = st if st in ("ok", "login", "locked", "pin", "uac") else "ok"
         elif t == "quit":
             break
     if svc is not None:
@@ -174,12 +176,50 @@ def run_input(mock=False, mock_log=None, debug=False):
     disp = Dispatcher(inj)
     io.emit({"t": "ready", "pid": os.getpid()})
     log.info("input helper ready (pid %d, session %s)", os.getpid(), _session_id())
+    threading.Thread(target=_watch_user_desktop, args=(io, mock or not IS_WIN), name="desk", daemon=True).start()
     n = 0
     for line in io.lines():
         n += 1
         if n == 1:
             log.info("first input received")
         disp.handle(line)
+    return 0
+
+
+def _watch_user_desktop(io, mock):
+    """사용자 권한으로 지금 입력 화면을 열 수 있는지 = 바탕화면인지. 못 열면 잠금·UAC 같은 보안 화면."""
+    if mock:
+        io.emit({"t": "desk", "d": "default"})
+        return
+    import ctypes
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.OpenInputDesktop.restype = ctypes.c_void_p
+    u32.CloseDesktop.argtypes = (ctypes.c_void_p,)
+    last = None
+    while True:
+        h = u32.OpenInputDesktop(0, False, 0x0001)          # DESKTOP_READOBJECTS
+        d = "default" if h else "secure"
+        if h:
+            u32.CloseDesktop(h)
+        if d != last:
+            last = d
+            io.emit({"t": "desk", "d": d})
+        time.sleep(1)
+
+
+def run_secure_input(mock=False, mock_log=None, debug=False):
+    """로그인·잠금 화면 입력 도우미 (SYSTEM). securedesk.py 참고."""
+    import securedesk
+    io = ChildIO()
+    _log_to(io, debug)
+    log = logging.getLogger("secure")
+    sec = securedesk.make(io.emit, mock, mock_log)
+    io.emit({"t": "ready", "pid": os.getpid()})
+    log.info("sign-in screen helper ready (pid %d, session %s)", os.getpid(), _session_id())
+    threading.Thread(target=sec.worker, name="secure-desk", daemon=True).start()
+    for line in io.lines():
+        sec.put(line)
+    sec.done.set()
     return 0
 
 

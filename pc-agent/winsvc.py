@@ -193,6 +193,30 @@ class WinSpawner:
                 tok.Close()
         return None
 
+    def console_session(self):
+        """모니터 앞 세션 번호 (로그인 화면이어도). 없으면 None."""
+        cs = win32ts.WTSGetActiveConsoleSessionId()
+        return None if cs in (0xFFFFFFFF, -1) else cs
+
+    def secure(self, session):
+        """로그인·잠금 화면 입력 도우미: SYSTEM이지만 특권은 전부 끈 토큰, 모니터 앞 세션의 Winlogon 화면에서 시작."""
+        cur = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_ALL_ACCESS)
+        try:
+            dup = win32security.DuplicateTokenEx(cur, win32security.SecurityImpersonation, win32con.TOKEN_ALL_ACCESS,
+                                                 win32security.TokenPrimary)
+        finally:
+            cur.Close()
+        try:
+            win32security.SetTokenInformation(dup, win32security.TokenSessionId, session)
+            rtok = win32security.CreateRestrictedToken(dup, DISABLE_MAX_PRIVILEGE, None, None, None)
+        finally:
+            dup.Close()
+        try:
+            env = win32profile.CreateEnvironmentBlock(rtok, False)
+            return self._create(rtok, ["--secure-input"], "winsta0\\winlogon", env)
+        finally:
+            rtok.Close()
+
     def input(self, sess):
         """로그인한 사용자 권한 그대로(관리자여도 UAC 제한 토큰), 그 사용자 화면에서."""
         tok = win32ts.WTSQueryUserToken(sess[0][0])

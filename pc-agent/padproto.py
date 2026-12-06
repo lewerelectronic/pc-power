@@ -7,7 +7,7 @@
     {"t":"k","k":"space|j|l|f|volup|voldown|mute|enter|backspace|esc"}
     {"t":"txt","v":"문자열"}      클립보드에 넣고 Ctrl+V
     {"t":"p","n":번호}           핑 → {"t":"p","n":번호} 그대로 돌려줌 (폰이 지연 시간 표시)
-                                 서비스 방식이면 "in": "ok"|"login" (로그인 화면이라 조작 안 됨)도 붙임
+                                 서비스 방식이면 "in": ok|login|locked|pin|uac (PC 화면 상태)도 붙임
 """
 import json
 import logging

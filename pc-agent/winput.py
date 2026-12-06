@@ -15,6 +15,8 @@ MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
 MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x0008, 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x0001, 0x0002
+KEYEVENTF_UNICODE = 0x0004
+VK_SHIFT, VK_MENU = 0x10, 0x12
 
 VK = {
     "space": 0x20, "j": 0x4A, "l": 0x4C, "f": 0x46,
@@ -97,6 +99,41 @@ def _send(*inputs):
             logging.getLogger("input").warning("SendInput blocked (%d/%d sent, error %d, %d failures so far)",
                                                n, len(inputs), ctypes.get_last_error(), _fail["n"])
     return n
+
+
+user32.VkKeyScanW.argtypes = (wintypes.WCHAR,)
+user32.VkKeyScanW.restype = ctypes.c_short
+
+
+def _unicode(ch, up=False):
+    i = INPUT(type=INPUT_KEYBOARD)
+    i.ki = KEYBDINPUT(0, ord(ch), KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0), 0, 0)
+    return i
+
+
+def type_keys(s):
+    """글자를 키보드로 하나씩 침 (클립보드 안 씀 — 로그인 화면 PIN용).
+    자판에 있는 글자는 실제 키(필요하면 Shift)로, 없는 글자는 유니코드 입력으로."""
+    for ch in s:
+        if ch in "\r\n":
+            _send(_key(VK["enter"]), _key(VK["enter"], True))
+            continue
+        r = user32.VkKeyScanW(ch)
+        if r == -1:
+            _send(_unicode(ch), _unicode(ch, True))
+            continue
+        vk, mods = r & 0xFF, (r >> 8) & 0xFF
+        if mods & ~1:                        # Ctrl·Alt가 필요한 글자는 유니코드로 (AltGr 등)
+            _send(_unicode(ch), _unicode(ch, True))
+            continue
+        seq = []
+        if mods & 1:
+            seq.append(_key(VK_SHIFT))
+        seq += [_key(vk), _key(vk, True)]
+        if mods & 1:
+            seq.append(_key(VK_SHIFT, True))
+        _send(*seq)
+        time.sleep(0.01)
 
 
 class WinInjector:

@@ -31,7 +31,7 @@ import relay
 from padproto import Dispatcher, MockInjector
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -106,6 +106,15 @@ T = {
         "svc_down": "서비스에 연결이 안 돼요 (다시 설치해 보세요)",
         "svc_fail": "처리하지 못했어요: {e}",
         "close_tray": "트레이 아이콘 닫기 (터치패드는 계속 동작)",
+        "logon_input": "로그인 화면에서도 조작 (PIN 입력)",
+        "logon_line": "로그인 화면 조작: 켜짐",
+        "logon_on_q": "로그인·잠금 화면에서도 폰으로 조작할 수 있게 할까요?\n\n"
+                      "• 폰에서 PIN·비밀번호를 쳐서 로그인할 수 있어요 (어디에도 저장하지 않아요)\n"
+                      "• 관리자 확인(UAC) 창은 계속 폰으로 못 눌러요\n"
+                      "• 폰 링크를 가진 사람은 로그인 화면도 만질 수 있게 돼요. 링크가 샜다 싶으면 '새 링크 만들기'를 눌러 주세요\n\n"
+                      "관리자 확인 창이 떠요 → '예'를 눌러 주세요",
+        "logon_on_ok": "켰어요. 이제 로그인·잠금 화면에서도 폰으로 조작할 수 있어요.",
+        "logon_off_ok": "로그인 화면 조작을 껐어요.",
         "svc_uninstall_q": "PC 원격 터치패드를 제거할까요?\n서비스·프로그램과 저장된 링크·중계 키를 지워요. (관리자 확인 창이 떠요)",
     },
     "en": {
@@ -172,6 +181,15 @@ T = {
         "svc_down": "Can't reach the service (try reinstalling)",
         "svc_fail": "Couldn't do that: {e}",
         "close_tray": "Close tray icon (touchpad keeps working)",
+        "logon_input": "Control the sign-in screen too (PIN)",
+        "logon_line": "Sign-in screen control: on",
+        "logon_on_q": "Allow controlling the sign-in and lock screen from the phone?\n\n"
+                      "• You can type your PIN or password on the phone to sign in (never stored)\n"
+                      "• Admin prompts (UAC) still can't be clicked from the phone\n"
+                      "• Anyone with your phone link could also use the sign-in screen. If you think it leaked, use 'Make new link'\n\n"
+                      "An administrator prompt appears → click 'Yes'",
+        "logon_on_ok": "Turned on. You can now control the sign-in and lock screen from the phone.",
+        "logon_off_ok": "Sign-in screen control is off.",
         "svc_uninstall_q": "Uninstall PC Remote Touchpad?\nRemoves the service, the program and the saved link and relay key. (An administrator prompt appears)",
     },
 }
@@ -552,6 +570,8 @@ class TrayClient:
             lines.append(t["relay_err"].format(e=r["err"]) if r.get("err") else t["relay_on"])
         if self.net == "filtered":
             lines.append(t["net_warn"])
+        if st.get("logon_input"):
+            lines.append(t["logon_line"])
         lines.append(t["svc_on"])
         return lines
 
@@ -635,6 +655,28 @@ class TrayClient:
     def do_relay_page(self, *_):
         import webbrowser
         webbrowser.open(relay.DASH_URL)
+
+    def do_logon_input(self, *_):
+        import store
+        import winsys
+        if (self.st or {}).get("logon_input"):
+            def off():
+                r = self.call({"c": "logon_input", "on": False})
+                if not r.get("ok"):
+                    raise RuntimeError(r.get("e"))
+                self.notify("logon_off_ok", once=False)
+            self._bg(off)
+            return
+        if winsys.msgbox(self.t["logon_on_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
+            return
+
+        def on():                                   # 켜는 건 관리자 확인(UAC)을 거쳐야만
+            rc = winsys.run_elevated_wait(store.program_exe(), ["--ctl-admin", "logon_input_on"], 60)
+            if rc == 0:
+                self.notify("logon_on_ok", once=False)
+            elif rc is not None:
+                raise RuntimeError(f"code {rc}")
+        self._bg(on)
 
     def do_relay_off(self, *_):
         def work():
@@ -727,7 +769,7 @@ class TrayClient:
         info = lambda i: I(lambda _: (self.status_lines() + [""] * 6)[i], None, enabled=False,
                            visible=lambda _: len(self.status_lines()) > i)
         menu = pystray.Menu(
-            info(0), info(1), info(2), info(3), info(4),
+            info(0), info(1), info(2), info(3), info(4), info(5),
             pystray.Menu.SEPARATOR,
             I(t["resend"], self.do_resend),
             I(t["copy"], self.do_copy),
@@ -736,6 +778,7 @@ class TrayClient:
             I(t["relay_paste"], self.do_relay_paste),
             I(t["relay_page"], self.do_relay_page),
             I(t["relay_off"], self.do_relay_off, visible=lambda _: bool(((self.st or {}).get("relay") or {}).get("on"))),
+            I(t["logon_input"], self.do_logon_input, checked=lambda _: bool((self.st or {}).get("logon_input"))),
             I(t["firewall"], self.do_firewall),
             I(t["nettest"], self.do_nettest),
             I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
@@ -825,6 +868,8 @@ def main():
     # 1.3~ 서비스 방식 (사용자가 직접 쓰는 옵션 아님)
     p.add_argument("--net", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--input", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--secure-input", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--ctl-admin", help=argparse.SUPPRESS)
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--setup-elevated", action="store_true", help=argparse.SUPPRESS)
@@ -849,6 +894,16 @@ def main():
     if args.input:                     # 서비스가 띄우는 입력 도우미
         import childproc
         sys.exit(childproc.run_input(args.mock, args.mock_log, args.debug))
+    if args.secure_input:              # 서비스가 띄우는 로그인 화면 입력 도우미 (SYSTEM)
+        import childproc
+        sys.exit(childproc.run_secure_input(args.mock, args.mock_log, args.debug))
+    if args.ctl_admin:                 # 트레이가 UAC로 실행: 관리자만 켤 수 있는 설정
+        import ctlpipe
+        try:
+            r = ctlpipe.call({"c": "logon_input", "on": args.ctl_admin == "logon_input_on"}, 10)
+        except Exception:
+            sys.exit(2)
+        sys.exit(0 if r.get("ok") else 1)
 
     setup_logging(args.debug)
     if args.setup_elevated:            # 설치의 관리자 단계 (UAC로 실행됨)

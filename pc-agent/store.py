@@ -122,3 +122,29 @@ def load_old_secret():
         return b if len(b) == 32 else None
     except Exception:
         return None
+
+
+# ---------- 설정 (비밀 아님) ----------
+SETTINGS_FILE = "settings.json"
+DEFAULTS = {"logon_input": False}          # 로그인·잠금 화면 입력: 기본 꺼짐 (켤 때 관리자 확인)
+
+
+def load_settings(folder=None):
+    d = dict(DEFAULTS)
+    try:
+        with open(os.path.join(folder or data_dir(), SETTINGS_FILE), encoding="utf-8") as f:
+            v = json.load(f)
+        if isinstance(v, dict):
+            d.update({k: v[k] for k in DEFAULTS if k in v})
+    except (OSError, ValueError):
+        pass
+    return d
+
+
+def save_settings(d, folder=None):
+    folder = folder or data_dir()
+    os.makedirs(folder, exist_ok=True)
+    p = os.path.join(folder, SETTINGS_FILE)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(p + ".tmp", p)

@@ -134,6 +134,39 @@ def main():
     if before and after:
         check(before != after, "mouse cursor actually moved on the runner's desktop")
 
+    # ---- 2단계: 로그인·잠금 화면 입력 (기본 꺼짐 → 관리자가 켬 → 잠금 화면에서만) ----
+    st = ctlpipe.call({"c": "status"})
+    check(st.get("logon_input") is False and not st.get("secure"), "sign-in screen input is off by default")
+    rc = subprocess.call([store.program_exe(), "--ctl-admin", "logon_input_on"])
+    check(rc == 0, f"admin turns on sign-in screen input (exit {rc})")
+    for _ in range(20):
+        st = ctlpipe.call({"c": "status"})
+        if st.get("secure"):
+            break
+        time.sleep(1)
+    print("status:", st)
+    check(bool(st.get("secure")), "sign-in screen helper running")
+    sp = [p for p in procs() if "--secure-input" in (p.get("cmd") or "")]
+    print(sp)
+    check(len(sp) == 1 and sp[0]["user"].upper().endswith("SYSTEM"), "sign-in screen helper runs as SYSTEM")
+    check(st.get("screen") == "ok", f"desktop → screen ok ({st.get('screen')})")
+    subprocess.call(["rundll32.exe", "user32.dll,LockWorkStation"])
+    for _ in range(20):
+        st = ctlpipe.call({"c": "status"})
+        if st.get("screen") == "pin":
+            break
+        time.sleep(1)
+    print("after lock:", st)
+    check(st.get("screen") == "pin", f"lock screen detected (LogonUI) → screen pin ({st.get('screen')})")
+    r = subprocess.call([sys.executable, "ci_phone.py", SECRET], env=env)
+    time.sleep(1)
+    with open(os.path.join(store.log_dir(), "service.log"), encoding="utf-8", errors="replace") as f:
+        slog = f.read()
+    check(r == 0, "fake phone connects while the PC is locked")
+    check("secure: inputs on the sign-in screen" in slog, "moves injected on the lock screen by the sign-in helper")
+    check("now to secure" in slog, "service routed them to the sign-in helper")
+    print("\n".join(l for l in slog.splitlines() if "secure" in l or "input state" in l or "screen" in l)[-3000:])
+
     nu = ctlpipe.call({"c": "newlink"})
     check(nu.get("ok") and not nu["url"].endswith(SECRET), "new link via control pipe")
 

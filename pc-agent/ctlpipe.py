@@ -127,7 +127,7 @@ class CtlServer:
             if not isinstance(req, dict):
                 raise ValueError("bad request")
             trusted = self._trusted(who)
-            reply = self.sup.ctl(req, trusted)
+            reply = self.sup.ctl(req, trusted, admin=who["sid"] == SID_SYSTEM or who["admin"])
             if req.get("c") != "status":
                 log.info("control: %s from %s (session %s)%s → %s", req.get("c"), who["sid"], who["session"],
                          "" if trusted else " [not trusted]", "ok" if reply.get("ok") else reply.get("e"))
