@@ -7,6 +7,7 @@
     {"t":"k","k":"space|j|l|f|volup|voldown|mute|enter|backspace|esc"}
     {"t":"txt","v":"문자열"}      클립보드에 넣고 Ctrl+V
     {"t":"p","n":번호}           핑 → {"t":"p","n":번호} 그대로 돌려줌 (폰이 지연 시간 표시)
+                                 서비스 방식이면 "in": "ok"|"login" (로그인 화면이라 조작 안 됨)도 붙임
 """
 import json
 import logging
@@ -90,8 +91,9 @@ class Forward:
 
 
 class Dispatcher:
-    def __init__(self, injector):
+    def __init__(self, injector, status=None):
         self.inj = injector
+        self.status = status          # () → dict: 핑 답에 덧붙일 PC 상태 (예: {"in": "login"})
 
     def handle(self, raw):
         """메시지 하나 처리. 돌려보낼 답이 있으면 문자열, 없으면 None. 잘못된 메시지는 조용히 버림."""
@@ -125,7 +127,10 @@ class Dispatcher:
                     threading.Thread(target=self.inj.text, args=(v,), daemon=True).start()
             elif t == "p":
                 n = m.get("n", 0)
-                return json.dumps({"t": "p", "n": n if isinstance(n, (int, float)) else 0})
+                r = {"t": "p", "n": n if isinstance(n, (int, float)) else 0}
+                if self.status:
+                    r.update(self.status() or {})
+                return json.dumps(r)
         except Exception as e:                       # 잘못된 메시지 하나로 끊지 않음
             log.debug("bad message: %r (%s)", raw[:80], e)
         return None

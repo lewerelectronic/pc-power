@@ -148,6 +148,8 @@ class Supervisor:
         self.status = {"c": 0, "sig": False}
         self.inq = queue.Queue(INPUT_QUEUE)
         self.dropped_at = 0.0
+        self.inp_sent = (None, None)          # (네트워크 프로세스, 알려 준 입력 상태)
+        self.fwd_count = 0
         self.board = BoardSync(self.url) if serial else None
         self.started = time.time()
         threading.Thread(target=self._input_writer, name="input-writer", daemon=True).start()
@@ -251,7 +253,19 @@ class Supervisor:
                 return
             self.helper = Child("input", proc, w, r, self._on_helper)
             self.helper_session = sess
+            self.fwd_count = 0
             log.info("input helper started for %s (pid %s)", sess[1], proc.pid)
+
+    def _sync_input_state(self):
+        """폰 화면에 '로그인 화면이라 조작 안 됨'을 띄울 수 있게 네트워크 프로세스에 알려 줌."""
+        n = self.net
+        if not n or not n.alive():
+            return
+        state = "ok" if (self.helper and self.helper.alive()) else "login"
+        if self.inp_sent != (n, state):
+            if n.send({"t": "inp", "s": state}):
+                self.inp_sent = (n, state)
+                log.info("input state → %s", state)
 
     def _on_helper(self, child, m):
         if m.get("t") == "log":
@@ -269,7 +283,10 @@ class Supervisor:
                     self.dropped_at = time.time()
                     log.info("input dropped: no signed-in user (login screen comes in a later version)")
                 continue
-            h.send(m)
+            if h.send(m):
+                self.fwd_count += 1
+                if self.fwd_count in (1, 100, 1000) or self.fwd_count % 10000 == 0:
+                    log.info("inputs forwarded to helper: %d", self.fwd_count)
 
     # ---------- 트레이·관리 요청 ----------
     def ctl(self, req, trusted):
@@ -320,6 +337,7 @@ class Supervisor:
             try:
                 self._check_net()
                 self._check_helper()
+                self._sync_input_state()
             except Exception:
                 log.exception("supervisor loop")
             self.stop_ev.wait(1)

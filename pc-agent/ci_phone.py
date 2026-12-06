@@ -5,6 +5,7 @@
 """
 import asyncio
 import json
+import os
 import secrets
 import sys
 import threading
@@ -49,7 +50,8 @@ async def main(secret_b64, ntfy):
 
     @ch.on("open")
     def on_open():
-        ch.send(json.dumps({"t": "m", "x": 3, "y": 4}))
+        for _ in range(int(os.environ.get("CI_PHONE_MOVES", "1"))):
+            ch.send(json.dumps({"t": "m", "x": 3, "y": 4}))
         ch.send(json.dumps({"t": "p", "n": 4242}))
 
     @ch.on("message")

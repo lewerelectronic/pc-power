@@ -164,24 +164,34 @@ class WinSpawner:
             rtok.Close()
 
     def console_user(self):
-        """지금 모니터 앞 세션에 로그인한 사용자: ((세션 ID, SID), 이름). 아무도 없으면 None."""
-        sid = win32ts.WTSGetActiveConsoleSessionId()
-        if sid in (0xFFFFFFFF, -1):
-            return None
+        """지금 쓰고 있는 사용자 세션: ((세션 ID, SID), 이름). 아무도 로그인 안 했으면(로그인 화면) None.
+        모니터 앞(콘솔) 세션이 먼저, 콘솔이 로그인 화면이면 원격 데스크톱(RDP)으로 들어온 활성 세션."""
+        cands = []
+        cs = win32ts.WTSGetActiveConsoleSessionId()
+        if cs not in (0xFFFFFFFF, -1):
+            cands.append(cs)
         try:
-            tok = win32ts.WTSQueryUserToken(sid)
+            for x in win32ts.WTSEnumerateSessions(win32ts.WTS_CURRENT_SERVER_HANDLE):
+                if x.get("State") == win32ts.WTSActive and x.get("SessionId") not in (0, cs):
+                    cands.append(x["SessionId"])
         except pywintypes.error:
-            return None                              # 로그인 화면 (사용자 없음)
-        try:
-            usid = win32security.GetTokenInformation(tok, win32security.TokenUser)[0]
+            pass
+        for sid in cands:
             try:
-                name, dom, _ = win32security.LookupAccountSid(None, usid)
-                name = f"{dom}\\{name}"
+                tok = win32ts.WTSQueryUserToken(sid)
             except pywintypes.error:
-                name = "?"
-            return (sid, win32security.ConvertSidToStringSid(usid)), name
-        finally:
-            tok.Close()
+                continue                             # 로그인 화면 (사용자 없음)
+            try:
+                usid = win32security.GetTokenInformation(tok, win32security.TokenUser)[0]
+                try:
+                    name, dom, _ = win32security.LookupAccountSid(None, usid)
+                    name = f"{dom}\\{name}"
+                except pywintypes.error:
+                    name = "?"
+                return (sid, win32security.ConvertSidToStringSid(usid)), f"{name} (session {sid})"
+            finally:
+                tok.Close()
+        return None
 
     def input(self, sess):
         """로그인한 사용자 권한 그대로(관리자여도 UAC 제한 토큰), 그 사용자 화면에서."""

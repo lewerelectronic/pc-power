@@ -82,9 +82,21 @@ def _key(vk, up=False):
     return i
 
 
+_fail = {"n": 0, "at": 0.0}
+
+
 def _send(*inputs):
     arr = (INPUT * len(inputs))(*inputs)
-    return user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+    n = user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+    if n != len(inputs):                     # 다른 데스크톱(잠금·UAC 화면)이거나 권한 높은 창이면 막힘
+        _fail["n"] += 1
+        now = time.time()
+        if now - _fail["at"] > 30:
+            _fail["at"] = now
+            import logging
+            logging.getLogger("input").warning("SendInput blocked (%d/%d sent, error %d, %d failures so far)",
+                                               n, len(inputs), ctypes.get_last_error(), _fail["n"])
+    return n
 
 
 class WinInjector:

@@ -39,6 +39,9 @@
   #rtt { color:#64748b; font-variant-numeric:tabular-nums; }
   #msg .btns { display:flex; gap:8px; flex-wrap:wrap; }
   #msg button.sub { background:transparent; color:#fee2e2; border:1px solid #fecaca; }
+  #note { display:none; position:absolute; top:12px; left:12px; right:12px; padding:10px 12px; border-radius:10px;
+          background:#fef3c7; color:#92400e; font-size:13px; text-align:center; line-height:1.5; pointer-events:none; }
+  #note.on { display:block; }
   #hint .inst { display:block; margin-top:14px; color:#94a3b8; font-size:12px; }
   #setup { display:none; position:absolute; inset:0; background:var(--bg); z-index:6; padding:calc(24px + env(safe-area-inset-top)) 20px 24px;
     flex-direction:column; gap:14px; touch-action:auto; -webkit-user-select:text; user-select:text; }
@@ -82,6 +85,7 @@
     <button id="gear" aria-label="settings">⚙︎</button>
   </header>
   <div id="pad">
+    <div id="note"></div>
     <div id="hint"></div>
     <div id="msg"><span id="msgText"></span><div class="btns"><button id="retry"></button><button id="relinkMsg" class="sub"></button></div></div>
   </div>
@@ -136,6 +140,7 @@
   const S = {
     ko: { finding:"PC 찾는 중…", direct:"직통 연결 중…", connected:"연결됨", lost:"끊겼어요 · 다시 연결 중…",
       again:"다시 연결 중…", off:"연결 안 됨", viaDirect:"직통", viaRelay:"중계",
+      atLogin:"PC가 로그인 화면이에요. 로그인하면 조작할 수 있어요.",
       badlink:"링크가 잘못됐어요. 텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
       net:"인터넷에 연결할 수 없어요. 폰의 인터넷 연결을 확인해 주세요.",
       nopc:"PC가 응답하지 않아요. PC와 'PC 원격 터치패드' 프로그램이 켜져 있는지 확인해 주세요. 링크가 오래됐다면 텔레그램에서 🖱️ 마우스를 다시 눌러 주세요.",
@@ -154,6 +159,7 @@
       note:"와이파이가 달라도, 밖에서 모바일 데이터로도 연결돼요.<br>홈 화면에 추가하면 PC가 켜져 있을 때 아이콘만 눌러 바로 연결돼요.<br>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.<br>관리자 권한 창·잠금 화면은 조작할 수 없어요.<br>재생·10초·전체 버튼은 유튜브 단축키(Space/J/L/F)를 보내요." },
     en: { finding:"Looking for your PC…", direct:"Connecting directly…", connected:"Connected", lost:"Disconnected · reconnecting…",
       again:"Reconnecting…", off:"Not connected", viaDirect:"direct", viaRelay:"relay",
+      atLogin:"Your PC is on the sign-in screen. You can control it after signing in.",
       badlink:"This link is invalid. Tap 🖱️ Mouse in Telegram again.",
       net:"Can't reach the internet. Check your phone's connection.",
       nopc:"Your PC isn't answering. Make sure the PC and the 'PC Remote Touchpad' app are running. If this link is old, tap 🖱️ Mouse in Telegram again.",
@@ -301,6 +307,7 @@
 
   function teardown() {
     live = false;
+    $("note").className = "";
     try { pc && pc.close(); } catch (e) {}
     pc = ctl = mv = null;
   }
@@ -372,7 +379,15 @@
       const mine = pc;
       ctl.onmessage = (e) => {
         lastPong = Date.now();
-        try { const m = JSON.parse(e.data); if (m.t === "p" && m.n) $("rtt").textContent = Math.max(1, Date.now() - m.n) + "ms" + (route ? " · " + route : ""); } catch (x) {}
+        try {
+          const m = JSON.parse(e.data);
+          if (m.t === "p" && m.n) {
+            $("rtt").textContent = Math.max(1, Date.now() - m.n) + "ms" + (route ? " · " + route : "");
+            const login = m.in === "login";
+            $("note").textContent = login ? S.atLogin : "";
+            $("note").className = login ? "on" : "";
+          }
+        } catch (x) {}
       };
       ctl.onclose = () => { if (pc === mine) lost(); };
       pc.onconnectionstatechange = () => { if (pc === mine && pc.connectionState === "failed") lost(); };

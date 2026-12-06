@@ -103,14 +103,36 @@ def main():
             il = f"? {e}"
         check(il == "S-1-16-4096", f"network process integrity is Low ({il})")
 
+    import win32gui
+    try:
+        before = win32gui.GetCursorPos()
+    except Exception as e:
+        before = None
+        print("cursor (before):", e)
     ok = False
+    env = dict(os.environ, CI_PHONE_MOVES="20")
     for i in range(3):
-        r = subprocess.call([sys.executable, "ci_phone.py", SECRET])
+        r = subprocess.call([sys.executable, "ci_phone.py", SECRET], env=env)
         if r == 0:
             ok = True
             break
         time.sleep(8)
     check(ok, "fake phone <-> service over ntfy.sh (ping through the low-privilege network process)")
+
+    time.sleep(1)
+    try:
+        after = win32gui.GetCursorPos()
+    except Exception as e:
+        after = None
+        print("cursor (after):", e)
+    print(f"cursor {before} -> {after}")
+    with open(os.path.join(store.log_dir(), "service.log"), encoding="utf-8", errors="replace") as f:
+        slog = f.read()
+    check("inputs forwarded to helper" in slog, "service forwarded the phone's moves to the input helper")
+    check("first input received" in slog, "input helper received them")
+    check("SendInput blocked" not in slog, "SendInput accepted the moves (not blocked)")
+    if before and after:
+        check(before != after, "mouse cursor actually moved on the runner's desktop")
 
     nu = ctlpipe.call({"c": "newlink"})
     check(nu.get("ok") and not nu["url"].endswith(SECRET), "new link via control pipe")

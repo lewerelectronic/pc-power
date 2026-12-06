@@ -110,6 +110,7 @@ def run_net(debug=False, verbose_ice=False):
     ids = itertools.count(1)
     svc = None
     last = [None]
+    inp = {"in": "ok"}              # 서비스가 알려 줌: ok | login
 
     def ice_provider():
         n = next(ids)
@@ -135,7 +136,7 @@ def run_net(debug=False, verbose_ice=False):
             continue
         t = m.get("t") if isinstance(m, dict) else None
         if t == "cfg" and svc is None:
-            svc = PadService(Dispatcher(Forward(forward)), on_change=on_change,
+            svc = PadService(Dispatcher(Forward(forward), status=lambda: dict(inp)), on_change=on_change,
                              ntfy=m.get("ntfy") or NTFY, pad_url=m.get("pad") or PAD_URL,
                              ice_provider=ice_provider, version=str(m.get("v", "")))
             svc.new_link(unb64u(m["k"]))
@@ -147,6 +148,8 @@ def run_net(debug=False, verbose_ice=False):
             if p:
                 p[1] = m.get("ice") or None
                 p[0].set()
+        elif t == "inp":
+            inp["in"] = "login" if m.get("s") == "login" else "ok"
         elif t == "quit":
             break
     if svc is not None:
@@ -170,7 +173,23 @@ def run_input(mock=False, mock_log=None, debug=False):
         inj = WinInjector()
     disp = Dispatcher(inj)
     io.emit({"t": "ready", "pid": os.getpid()})
-    log.info("input helper ready (pid %d)", os.getpid())
+    log.info("input helper ready (pid %d, session %s)", os.getpid(), _session_id())
+    n = 0
     for line in io.lines():
+        n += 1
+        if n == 1:
+            log.info("first input received")
         disp.handle(line)
     return 0
+
+
+def _session_id():
+    if not IS_WIN:
+        return "-"
+    try:
+        import ctypes
+        sid = ctypes.c_ulong()
+        ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(sid))
+        return sid.value
+    except Exception:
+        return "?"
