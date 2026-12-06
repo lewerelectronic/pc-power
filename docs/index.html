@@ -227,6 +227,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
         <button id="rebootBtn" disabled data-i18n="reboot">기기 재시작</button>
         <button id="resetBtn" class="danger" disabled data-i18n="reset">전체 초기화</button>
       </div>
+      <p class="msg" id="advMsg"></p>
+      <p class="hint" style="margin:8px 0 0" data-i18n="lockHint">텔레그램 주인이 등록된 보드는 USB로 와이파이·봇·주인을 바꾸거나 등록 해제·초기화할 때 잠겨 있어요 (펌웨어 2.4.2~). 텔레그램에 오는 확인 메시지에서 <b>허락</b>을 누르거나 보드의 <b>BOOT 버튼을 3초</b> 누르면 10분 동안 열려요. PC에 몰래 깔린 프로그램이 보드 주인을 바꿔치기하지 못하게 하려는 거예요.</p>
       <details style="margin-top:10px"><summary data-i18n="logs">기기 로그 보기</summary><pre id="log"></pre></details>
     </div>
   </main>
@@ -473,6 +475,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>등록된 텔레그램 계정 하나에서 보낸 명령만 실행해요. 계정을 지키기 위해 텔레그램 <b>2단계 인증(비밀번호)</b>을 꼭 켜 주세요.</li>
       <li>설정과 펌웨어는 USB로 PC에 꽂혀 있을 때 이 페이지에서만 바꿀 수 있어요. 무선으로 바꾸는 통로는 없어요.</li>
+      <li><b>USB 설정 잠금</b> (펌웨어 2.4.2~): 주인이 등록된 뒤에는 USB로 와이파이·봇·주인을 바꾸거나 등록 해제·초기화하려면 텔레그램에서 <b>허락</b>을 누르거나 보드 <b>BOOT 버튼을 3초</b> 눌러야 해요 (10분 동안 열림, LED가 빠르게 깜빡여요). PC에 몰래 깔린 프로그램이 보드 주인을 바꿔치기하는 걸 막아요. 주인이 바뀌면 이전 주인에게 알림이 가고, 🖱️ 링크가 바뀌거나 허락 없이 와이파이가 바뀌어도 알려 줘요.</li>
+      <li><b>보드 안의 저장 공간은 암호화돼 있지 않아요.</b> 보드를 손에 넣은 사람은 USB로 저장된 와이파이 비밀번호와 봇 토큰을 읽을 수 있어요. 보드를 팔거나 버리거나 남에게 줄 때는 먼저 <b>전체 초기화</b>를 하고, BotFather에서 <code>/revoke</code>로 봇 토큰을 새로 받아 주세요. 보드를 잃어버렸을 때도 토큰을 새로 받고 와이파이 비밀번호를 바꿔 주세요.</li>
       <li>모듈은 PC의 파일이나 화면에 접근하지 않아요. 전원 버튼을 누르는 것과 USB 신호로 켜짐 여부를 보는 것만 해요. ESP32-C3의 USB는 시리얼 전용이라 키보드로 위장할 수 없어요.</li>
       <li>봇 토큰이 유출됐다면 BotFather에서 <code>/revoke</code>로 새 토큰을 받고 2단계에 다시 넣어 주세요. 토큰이 있어도 등록된 계정이 아니면 PC는 못 켜지만, 봇을 먹통으로 만들 수는 있어요.</li>
     </ul>
@@ -745,6 +749,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>Only commands from the one registered Telegram account are run. Turn on Telegram <b>two-step verification (password)</b> to protect that account.</li>
       <li>Settings and firmware can only be changed from this page while the module is plugged into the PC over USB. There is no wireless way to change them.</li>
+      <li><b>USB settings lock</b> (firmware 2.4.2+): once an owner is registered, changing Wi-Fi, the bot or the owner over USB, unregistering, or a factory reset needs <b>Allow</b> in Telegram or holding the module's <b>BOOT button for 3 seconds</b> (unlocked for 10 minutes, the LED blinks fast). This stops software hidden on the PC from swapping the module's owner. The previous owner is notified when the owner changes, and you're told if the 🖱️ link changes or Wi-Fi is changed without approval.</li>
+      <li><b>The module's storage isn't encrypted.</b> Anyone who gets hold of the module can read the saved Wi-Fi password and bot token over USB. Before selling, discarding or giving it away, do a <b>factory reset</b> and get a new bot token with <code>/revoke</code> in BotFather. If you lose the module, also get a new token and change your Wi-Fi password.</li>
       <li>The module can't access the PC's files or screen. It only presses the power button and reads USB activity. The ESP32-C3's USB is serial-only, so it can't pretend to be a keyboard.</li>
       <li>If your bot token leaks, use <code>/revoke</code> in BotFather and enter the new token in step 2. A leaked token can't turn on your PC without the registered account, but it can disrupt the bot.</li>
     </ul>
@@ -1120,6 +1126,10 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       fwPrepHint: '업데이트를 위해 연결을 해제했어요. 아래 펌웨어 설치·업데이트 버튼을 눌러 주세요. 끝나면 기기 연결을 다시 눌러요.',
       unpairConfirm: '등록을 해제할까요? 다시 등록하기 전까지 텔레그램으로 PC를 켤 수 없어요.',
       resetConfirm: '와이파이, 봇, 등록 정보를 모두 지울까요? 되돌릴 수 없어요.',
+      lockedAsk: '🔒 주인이 등록된 보드라 USB 설정이 잠겨 있어요. 텔레그램에 온 확인 메시지에서 [허락]을 눌러 주세요 (또는 보드 BOOT 버튼 3초). 풀리면 자동으로 이어서 해요.',
+      lockedBtn: '🔒 주인이 등록된 보드라 USB 설정이 잠겨 있어요. 지금은 텔레그램으로 허락을 받을 수 없어서, 보드의 BOOT 버튼을 3초 눌러 주세요 (LED가 빠르게 깜빡이면 풀린 거예요). 풀리면 자동으로 이어서 해요.',
+      unlocked: '🔓 잠금이 풀렸어요 (10분). 이어서 진행할게요.',
+      unlockDenied: '텔레그램에서 거절됐어요. 직접 한 게 아니라면 PC를 점검해 주세요.',
       docTitle: 'PC 원격 전원 · 설정',
       agentOn: 'PC 프로그램 실행 중', agentOff: 'PC 프로그램 감지 안 됨', agentOldFw: '펌웨어 2.3.0 필요', agentNeedExp: '펌웨어 2.4.0 필요', expTag: '(실험)',
     },
@@ -1158,6 +1168,11 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       fwPrepHint: 'Disconnected for the update. Click Install / update firmware below, then Connect again when it\'s done.',
       unpairConfirm: 'Unregister? You won\'t be able to turn the PC on from Telegram until you register again.',
       resetConfirm: 'Erase Wi-Fi, bot and registration? This can\'t be undone.',
+      lockedAsk: '🔒 This module has a registered owner, so USB settings are locked. Tap [Allow] in the confirmation message in Telegram (or hold the module\'s BOOT button for 3 s). It continues automatically once unlocked.',
+      lockedBtn: '🔒 This module has a registered owner, so USB settings are locked. Telegram can\'t be reached right now, so hold the module\'s BOOT button for 3 seconds (the LED blinks fast when unlocked). It continues automatically once unlocked.',
+      unlocked: '🔓 Unlocked for 10 minutes. Continuing.',
+      lockHint: 'Once a Telegram owner is registered, changing Wi-Fi, the bot or the owner over USB, unregistering and factory reset are locked (firmware 2.4.2+). Tap <b>Allow</b> in the confirmation message in Telegram, or hold the module\'s <b>BOOT button for 3 seconds</b>, to unlock for 10 minutes. This stops software hidden on the PC from swapping the module\'s owner.',
+      unlockDenied: 'Denied in Telegram. If this wasn\'t you, please check the PC.',
       docTitle: 'PC Remote Power · Settings',
       agentOn: 'PC app running', agentOff: 'PC app not detected', agentOldFw: 'Needs firmware 2.3.0', agentNeedExp: 'Needs firmware 2.4.0', expTag: '(experimental)',
     },
@@ -1514,6 +1529,17 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   // ---------- 이벤트 ----------
   function onEvent(e) {
     if (e.evt === 'hello') { refreshInfo(); return; }
+    if (e.evt === 'unlocked') {
+      const u = unlockRetry; unlockRetry = null;
+      if (u) { say(u.msgId, t('unlocked'), 'ok'); setTimeout(u.retry, 300); }
+      refreshInfo();
+      return;
+    }
+    if (e.evt === 'unlock_denied') {
+      const u = unlockRetry; unlockRetry = null;
+      if (u) say(u.msgId, t('unlockDenied'), 'err');
+      return;
+    }
     if (e.evt === 'wifi') {
       $('wifiBtn').disabled = false;
       if (e.connected) say('wifiMsg', t('wifiOk', { ssid: e.ssid, ip: e.ip }), 'ok');
@@ -1577,7 +1603,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     say('wifiMsg', t('wifiConnecting', { ssid }), 'info');
     try {
       const r = await send('wifi', { ssid, pass }, 5000);
-      if (!r.ok) { say('wifiMsg', t('wifiInvalid'), 'err'); $('wifiBtn').disabled = false; }
+      if (!r.ok && r.error === 'locked') { $('wifiBtn').disabled = false; waitUnlock('wifiMsg', r, () => $('wifiBtn').click()); }
+      else if (!r.ok) { say('wifiMsg', t('wifiInvalid'), 'err'); $('wifiBtn').disabled = false; }
     } catch (e) {
       say('wifiMsg', t('noResp'), 'err');
       $('wifiBtn').disabled = false;
@@ -1595,6 +1622,8 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       if (r.ok) {
         say('botMsg', t('tokenOk', { bot: r.bot }), 'ok');
         $('tokenInput').value = '';
+      } else if (r.error === 'locked') {
+        waitUnlock('botMsg', r, () => $('tokenBtn').click());
       } else {
         const key = { wifi: 'wifiFirst', invalid: 'tokenInvalid' }[r.error] || 'tokenNet';
         say('botMsg', t(key, { code: r.code }), 'err');
@@ -1617,9 +1646,13 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   function stopPairTimer() { if (pairTimer) clearInterval(pairTimer); pairTimer = null; }
   $('pairBtn').onclick = async () => {
     if (info && info.tg && info.tg.owner && !confirm(t('repairConfirm'))) return;
+    startPair();
+  };
+  async function startPair() {
     clearMsg('pairMsg');
     try {
       const r = await send('pair', {}, 5000);
+      if (!r.ok && r.error === 'locked') { waitUnlock('pairMsg', r, startPair); return; }
       if (!r.ok) { say('pairMsg', t('botFirst'), 'err'); return; }
       const url = `https://t.me/${r.bot}?start=${r.code}`;
       $('pairCode').textContent = r.code;
@@ -1645,7 +1678,15 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     } catch (e) {
       say('pairMsg', t('noResp'), 'err');
     }
-  };
+  }
+
+  // ---------- USB 설정 잠금 (펌웨어 2.4.2~) ----------
+  // 주인이 등록된 보드는 잠긴 명령에 {"error":"locked"} → 텔레그램 [허락]이나 BOOT 버튼 3초 → "unlocked" 이벤트가 오면 다시
+  let unlockRetry = null;
+  function waitUnlock(msgId, r, retry) {
+    say(msgId, t(r.ask ? 'lockedAsk' : 'lockedBtn'), 'info');
+    unlockRetry = { msgId, retry };
+  }
 
   // ---------- 펌웨어 ----------
   $('fwPrepBtn').onclick = async () => {
@@ -1658,17 +1699,30 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   $('txLowChk').onchange = async () => {
     try { await send('set', { txLow: $('txLowChk').checked }); } catch (e) {}
   };
+  async function doUnpair() {
+    try {
+      const r = await send('unpair');
+      if (!r.ok && r.error === 'locked') { waitUnlock('advMsg', r, doUnpair); return; }
+      clearMsg('pairMsg'); clearMsg('advMsg');
+    } catch (e) {}
+    refreshInfo();
+  }
   $('unpairBtn').onclick = async () => {
     if (!confirm(t('unpairConfirm'))) return;
-    try { await send('unpair'); clearMsg('pairMsg'); } catch (e) {}
-    refreshInfo();
+    doUnpair();
   };
   $('rebootBtn').onclick = async () => {
     try { await send('reboot', {}, 3000); } catch (e) {}
   };
+  async function doReset() {
+    try {
+      const r = await send('reset', {}, 3000);
+      if (!r.ok && r.error === 'locked') waitUnlock('advMsg', r, doReset);
+    } catch (e) {}
+  }
   $('resetBtn').onclick = async () => {
     if (!confirm(t('resetConfirm'))) return;
-    try { await send('reset', {}, 3000); } catch (e) {}
+    doReset();
   };
 
   // ---------- 연결 버튼 ----------

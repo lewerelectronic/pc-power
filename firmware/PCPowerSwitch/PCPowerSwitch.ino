@@ -29,6 +29,8 @@
  *
  * USB 설정 프로토콜 (115200, 줄 단위)
  *   요청: {"id":1,"cmd":"info|scan|wifi|token|pair|unpair|set|reboot|reset|agent", ...}
+ *   2.4.2~: 주인이 등록돼 있으면 wifi·token·pair·unpair·reset은 잠김 → {"ok":false,"error":"locked","ask":bool}
+ *           텔레그램 [허락] 또는 BOOT 버튼 3초로 10분 열림 → 이벤트 {"evt":"unlocked"} / 거절 {"evt":"unlock_denied"}
  *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"exp":bool}
  *         agent: {"pad":"https://…/pc-power/pad/#k=…"} — PC 프로그램이 주기적으로 보냄
  *                (설정 페이지 사용으로 치지 않음 → 통신 재시작 보류 안 함)
@@ -60,12 +62,14 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.4.1";
-static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
+static const char* FW_VERSION = "2.4.2";
+static const bool FW_STABLE = false;         // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
+static const char* PAD_PREFIX = "https://lewerelectronic.github.io/pc-power/pad/";       // 🖱️ 링크는 이 주소만
 
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
 constexpr int PIN_LED    = 8;              // SuperMini 내장 LED (LOW = 켜짐). XIAO는 연결된 것 없음
+constexpr int PIN_BOOT   = 9;              // 보드 BOOT 버튼 (누르면 LOW) — 켜진 뒤엔 일반 버튼으로 읽음
 
 constexpr uint32_t PRESS_MS       = 500;   // 짧게 누름 = 켜기 / 정상 종료
 constexpr uint32_t FORCE_MS       = 6000;  // 길게 누름 = 강제 종료
@@ -78,6 +82,13 @@ constexpr uint32_t FORCE_CHECK_MS = 10000;
 constexpr uint32_t CONFIRM_TTL_MS = 60000; // 확인 버튼 유효 시간
 constexpr uint32_t PAIR_TTL_MS    = 10UL * 60 * 1000;
 constexpr uint32_t WIFI_REPORT_MS = 20000;
+// USB 설정 잠금 (2.4.2~): 주인이 등록된 보드는 USB로 와이파이·봇·주인을 바꾸거나 등록 해제·초기화하려면
+// ① 텔레그램 주인 채팅에서 [허락] 또는 ② 보드 BOOT 버튼 3초 → 10분 동안 열림.
+// PC에 악성코드가 있어도 명령 몇 줄로 보드 주인을 바꿔치기하지 못하게.
+constexpr uint32_t UNLOCK_MS      = 10UL * 60 * 1000;
+constexpr uint32_t UNLOCK_HOLD_MS = 3000;
+constexpr uint32_t ASK_TTL_MS     = 5UL * 60 * 1000;   // 허락 버튼 유효 시간
+constexpr uint32_t OFFLINE_MS     = 2UL * 60 * 1000;   // 텔레그램이 이만큼 안 닿으면 와이파이 변경은 허락 없이 (허락받을 길이 없으니)
 constexpr uint32_t WIFI_RETRY_MS  = 60000;
 constexpr uint32_t STUCK_MS       = 30UL * 60 * 1000;  // 이 시간 동안 통신이 안 되면 재시작
 constexpr uint32_t SERIAL_QUIET_MS = 10UL * 60 * 1000; // 설정 페이지 사용 중엔 재시작 보류
@@ -145,6 +156,11 @@ String pairCode;
 uint32_t pairUntil = 0;
 int pairFails = 0;
 
+uint32_t usbUnlockUntil = 0;   // USB 설정이 열려 있는 마감 시각 (0 = 잠김)
+struct UsbAsk { String what, sentWhat; bool queued; long long msgId; uint32_t until; } usbAsk = {"", "", false, 0, 0};
+String usbNote;                // 다음에 텔레그램이 되면 주인에게 보낼 알림 (USB로 와이파이 변경·링크 변경 등)
+uint32_t padNoteAt = 0;
+
 // 폰 터치패드: PC 프로그램이 알려 준 링크 (RAM에만, 저장 안 함)
 struct Agent { String pad; uint32_t at = 0; } agent;
 
@@ -155,6 +171,11 @@ bool wifiWasConnected = false;
 bool wifiReport = false;
 uint32_t wifiReportStart = 0;
 uint32_t lastWifiBegin = 0;
+
+static const char* KB_USB_KO =
+    R"({"inline_keyboard":[[{"text":"허락 · 10분","callback_data":"usbok"},{"text":"거절","callback_data":"usbno"}]]})";
+static const char* KB_USB_EN =
+    R"({"inline_keyboard":[[{"text":"Allow · 10 min","callback_data":"usbok"},{"text":"Deny","callback_data":"usbno"}]]})";
 
 // ===================== 유틸 =====================
 bool en() { return cfg.lang == "en"; }
@@ -473,6 +494,11 @@ void endPairing(bool expired) {
 }
 
 void setOwner(const String& chat, const String& name) {
+  if (cfg.owner.length() && cfg.owner != chat) {           // 이전 주인에게 알림 (직접 한 게 아니면 알아챌 수 있게)
+    tgSend(cfg.owner, String(L("이 보드의 주인이 다른 텔레그램 계정(", "This module's owner was changed to another Telegram account (")) +
+           name + L(")으로 바뀌었어요. 직접 한 게 아니면 보드를 전체 초기화하고 @BotFather에서 봇 토큰을 새로 발급해 주세요.",
+                    "). If this wasn't you, factory-reset the module and issue a new bot token in @BotFather."));
+  }
   cfg.owner = chat;
   cfg.ownerName = name;
   prefs.putString("owner", chat);
@@ -806,6 +832,99 @@ void handleMessage(JsonObject m) {
   }
 }
 
+// ===================== USB 설정 잠금 =====================
+bool usbLocked() { return cfg.owner.length() && !alive(usbUnlockUntil); }
+
+// 텔레그램이 한동안 안 닿음 = 주인에게 허락을 받을 길이 없음 (켜진 직후 2분은 기다려 봄)
+bool tgOffline() {
+  uint32_t now = millis();
+  if (now < OFFLINE_MS) return false;
+  return !WiFi.isConnected() || tgLastCode != 200 || now - tgOkAt > OFFLINE_MS;
+}
+
+void usbUnlock(const char* by) {
+  usbUnlockUntil = millis() + UNLOCK_MS;
+  if (!usbUnlockUntil) usbUnlockUntil = 1;
+  usbAsk.until = 0;
+  logf("[USB] settings unlocked for 10 min (%s)", by);
+  JsonDocument e;
+  e["evt"] = "unlocked";
+  e["by"] = by;
+  e["s"] = UNLOCK_MS / 1000;
+  emit(e);
+}
+
+String usbWhatText(const String& w) {
+  if (w == "wifi") return L("와이파이 바꾸기", "change Wi-Fi");
+  if (w == "token") return L("봇 바꾸기", "change the bot");
+  if (w == "pair") return L("새 주인 등록", "register a new owner");
+  if (w == "unpair") return L("등록 해제", "remove the owner");
+  if (w == "reset") return L("전체 초기화", "factory reset");
+  return w;
+}
+
+// 잠겨 있으면 거절하고 (가능하면) 텔레그램으로 주인에게 허락을 물어봄. 해도 되면 true
+bool usbAllowed(const String& cmd, JsonDocument& res) {
+  if (!usbLocked()) return true;
+  if (cmd == "wifi" && tgOffline()) return true;      // 와이파이를 고쳐야 허락도 받을 수 있음 (바꿔도 제어권은 안 넘어감)
+  if (cmd == "token" && tgBlocked) return true;       // 지금 봇이 무효(삭제·재발급) → 허락받을 길 없음. 새 봇이면 주인도 새로 등록
+  bool canAsk = cfg.token.length() && !tgBlocked && WiFi.isConnected();
+  res["ok"] = false;
+  res["error"] = "locked";
+  res["ask"] = canAsk;
+  if (canAsk) {
+    usbAsk.what = cmd;
+    usbAsk.queued = true;                              // 보내기는 loop에서 (설정 페이지 응답을 늦추지 않게)
+  }
+  logf("[USB] '%s' refused: settings are locked (owner registered)", cmd.c_str());
+  return false;
+}
+
+void serviceUsbLock() {
+  // BOOT 버튼 3초 = 보드를 손으로 만질 수 있는 사람 → 10분 열기
+  static uint32_t downAt = 0;
+  static bool fired = false;
+  if (digitalRead(PIN_BOOT) == LOW) {
+    if (!downAt) downAt = millis() | 1;
+    else if (!fired && millis() - downAt >= UNLOCK_HOLD_MS) {
+      fired = true;
+      usbUnlock("button");
+      if (cfg.owner.length())
+        usbNote = L("🔓 보드의 BOOT 버튼으로 USB 설정이 10분 동안 열렸어요.",
+                    "🔓 USB settings were unlocked for 10 minutes with the module's BOOT button.");
+    }
+  } else {
+    downAt = 0;
+    fired = false;
+  }
+}
+
+// 텔레그램이 될 때 loop에서: 허락 요청·알림 보내기
+void sendUsbMessages() {
+  if (usbAsk.queued) {
+    usbAsk.queued = false;
+    if (!(alive(usbAsk.until) && usbAsk.sentWhat == usbAsk.what)) {   // 같은 요청은 한 번만 물어봄
+      String text = String(L("🔒 PC에 꽂힌 USB로 보드 설정을 바꾸려는 요청이 왔어요: ",
+                             "🔒 A request came over USB from the PC to change the module's settings: ")) +
+                    usbWhatText(usbAsk.what) +
+                    L("\n\n설정 페이지에서 직접 하신 거면 [허락]을 눌러 주세요. 10분 동안 USB 설정이 열려요.\n"
+                      "직접 한 게 아니면 [거절]을 누르고 PC를 점검해 주세요.",
+                      "\n\nIf you're doing this on the settings page, tap [Allow]. USB settings open for 10 minutes.\n"
+                      "If it wasn't you, tap [Deny] and check the PC.");
+      long long id = tgSend(cfg.owner, text, en() ? KB_USB_EN : KB_USB_KO);
+      if (id > 0) {
+        usbAsk.msgId = id;
+        usbAsk.until = millis() + ASK_TTL_MS;
+        usbAsk.sentWhat = usbAsk.what;
+      }
+    }
+  }
+  if (usbNote.length()) {
+    send(usbNote);
+    usbNote = "";
+  }
+}
+
 void handleCallback(JsonObject cq) {
   String id = cq["id"] | "";
   String from = i64str(cq["from"]["id"].as<long long>());
@@ -815,6 +934,29 @@ void handleCallback(JsonObject cq) {
 
   if (cfg.owner.isEmpty() || from != cfg.owner || chat != cfg.owner) {
     tgAnswerCallback(id, "");
+    return;
+  }
+  if (data == "usbok" || data == "usbno") {
+    bool ok = usbAsk.msgId == msgId && alive(usbAsk.until);
+    usbAsk.until = 0;
+    if (!ok) {
+      tgAnswerCallback(id, L("확인 시간이 지났어요", "Expired"));
+      tgEditText(msgId, L("확인 시간이 지나서 열지 않았어요. 설정 페이지에서 다시 해 주세요.",
+                          "This expired, so nothing was unlocked. Try again on the settings page."));
+    } else if (data == "usbok") {
+      usbUnlock("telegram");
+      tgAnswerCallback(id, L("10분 동안 열었어요", "Unlocked for 10 min"));
+      tgEditText(msgId, L("🔓 USB 설정을 10분 동안 열었어요. 설정 페이지가 이어서 진행해요.",
+                          "🔓 USB settings are unlocked for 10 minutes. The settings page will continue."));
+    } else {
+      logf("[USB] owner denied the request");
+      JsonDocument e;
+      e["evt"] = "unlock_denied";
+      emit(e);
+      tgAnswerCallback(id, L("거절했어요", "Denied"));
+      tgEditText(msgId, L("거절했어요. 직접 한 게 아니라면 PC에 원치 않는 프로그램이 있을 수 있어요 — 백신 검사를 해 주세요.",
+                          "Denied. If this wasn't you, the PC may have unwanted software — please run a virus scan."));
+    }
     return;
   }
   if (data == "cancel") {
@@ -963,6 +1105,8 @@ void cmdInfo(JsonDocument& res) {
   t["owner"] = cfg.owner.length() > 0;
   t["ownerName"] = cfg.ownerName;
   t["pairing"] = pairActive();
+  res["locked"] = usbLocked();
+  res["unlockLeft"] = alive(usbUnlockUntil) ? (usbUnlockUntil - millis()) / 1000 : 0;
 }
 
 void cmdScan(JsonDocument& res) {
@@ -1000,6 +1144,9 @@ void cmdWifi(JsonDocument& req, JsonDocument& res) {
     res["error"] = "invalid";
     return;
   }
+  if (usbLocked() && ssid != cfg.ssid)                  // 잠긴 채로 바뀜(텔레그램이 안 닿아서) → 나중에 알림
+    usbNote = String(L("📶 USB로 보드 와이파이가 '", "📶 The module's Wi-Fi was changed over USB to '")) + ssid +
+              L("'(으)로 바뀌었어요. 직접 한 게 아니면 PC를 점검해 주세요.", "'. If this wasn't you, please check the PC.");
   cfg.ssid = ssid;
   cfg.pass = pass;
   prefs.putString("ssid", ssid);
@@ -1097,7 +1244,7 @@ void cmdSet(JsonDocument& req) {
 
 // 링크는 https://로 시작하고 공백·따옴표·제어 문자가 없어야 함 (PC 프로그램이 보냄)
 bool padUrlOk(const String& u) {
-  if (u.length() < 20 || u.length() > 300 || !u.startsWith("https://") || u.indexOf('#') < 0) return false;
+  if (u.length() < 20 || u.length() > 300 || !u.startsWith(PAD_PREFIX) || u.indexOf('#') < 0) return false;
   for (size_t i = 0; i < u.length(); i++) {
     char c = u[i];
     if (c <= ' ' || c == '"' || c == '<' || c == '>' || c == '\\' || (uint8_t)c >= 0x7F) return false;
@@ -1111,6 +1258,11 @@ void cmdAgent(JsonDocument& req, JsonDocument& res) {
     res["ok"] = false;
     res["error"] = "invalid";
     return;
+  }
+  if (agentFresh() && pad != agent.pad && cfg.owner.length() && (!padNoteAt || millis() - padNoteAt > 30UL * 60 * 1000)) {
+    padNoteAt = millis() | 1;                // 켜져 있는 동안 링크가 바뀜 = 'PC에서 새 링크 만들기' 또는 다른 프로그램
+    usbNote = L("🖱️ 터치패드 링크가 바뀌었어요. PC에서 '새 링크 만들기'를 했다면 정상이에요. 아니라면 PC에 원치 않는 프로그램이 있을 수 있어요.",
+                "🖱️ The touchpad link changed. That's expected if you used 'Make a new link' on the PC. If not, the PC may have unwanted software.");
   }
   bool changed = !agentFresh() || pad != agent.pad;
   agent.pad = pad;
@@ -1135,6 +1287,10 @@ void handleRequest(const String& line) {
   String cmd = req["cmd"] | "";
   if (cmd != "agent") serialAt = millis();   // PC 프로그램의 주기적 신호는 설정 페이지 사용으로 안 침
 
+  if ((cmd == "wifi" || cmd == "token" || cmd == "pair" || cmd == "unpair" || cmd == "reset") && !usbAllowed(cmd, res)) {
+    emit(res);                             // 잠김 → 텔레그램 [허락] 또는 BOOT 버튼 3초 뒤 다시
+    return;
+  }
   if (cmd == "agent") cmdAgent(req, res);
   else if (cmd == "info") cmdInfo(res);
   else if (cmd == "scan") cmdScan(res);
@@ -1206,6 +1362,7 @@ void setup() {
   restartWhy = 0;
   pinMode(PIN_LED, OUTPUT);
   led(false);
+  pinMode(PIN_BOOT, INPUT_PULLUP);
 
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
@@ -1248,7 +1405,9 @@ void loop() {
   }
 
   bool tgReady = cfg.token.length() && !tgBlocked && WiFi.isConnected() && bootEpoch && !alive(tgBackoffUntil);
-  led(WiFi.isConnected() && tgLastCode == 200);
+  serviceUsbLock();
+  if (alive(usbUnlockUntil)) led((millis() / 250) % 2);   // USB 설정이 열려 있는 동안 빠르게 깜빡
+  else led(WiFi.isConnected() && tgLastCode == 200);
   otaConfirmIfReady();                     // 새 펌웨어: 텔레그램 연결되면 확정, 5분 넘으면 롤백
 
   if (tgReady && !bootNotified && cfg.owner.length() && tgLastCode == 200) {
@@ -1257,6 +1416,8 @@ void loop() {
     else send(String(L("보드가 다시 켜졌어요: ", "The module restarted: ")) + resetReasonText() + "\n" + statusText(), kbMain());
     otaNote = "";
   }
+
+  if (tgReady && cfg.owner.length() && tgLastCode == 200 && (usbAsk.queued || usbNote.length())) sendUsbMessages();
 
   static uint32_t lastAgentCheck = 0;       // PC가 꺼지거나 잠들면 예전 링크를 지움
   if (agent.at && millis() - lastAgentCheck >= 5000) {
