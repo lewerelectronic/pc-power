@@ -5,10 +5,10 @@
   "size": 1343088,
   "md5": "a0db05a0df7ebd1165d4731b09da5815",
   "exp": {
-    "version": "2.4.1",
-    "stable": true,
-    "file": "pcpower-app.bin",
-    "size": 1343088,
-    "md5": "a0db05a0df7ebd1165d4731b09da5815"
+    "version": "2.4.2",
+    "stable": false,
+    "file": "pcpower-exp-app.bin",
+    "size": 1349664,
+    "md5": "c9d59b6ed0969f2ebbf4063b0c390675"
   }
 }
