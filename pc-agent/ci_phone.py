@@ -71,7 +71,8 @@ async def main(secret_b64, ntfy):
     await pc.setRemoteDescription(RTCSessionDescription(m["sdp"], "answer"))
     reply = await asyncio.wait_for(got, 30)
     print(f"datachannel reply after {time.time() - t0:.1f}s: {reply}")
-    assert json.loads(reply) == {"t": "p", "n": 4242}
+    r = json.loads(reply)
+    assert r.get("t") == "p" and r.get("n") == 4242, r      # 서비스 방식이면 "in"(입력 상태)도 붙음
     await rtcpad.close_pc(pc)
     sub.stop()
     return True
