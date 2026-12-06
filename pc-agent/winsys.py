@@ -111,11 +111,12 @@ def ask_running_instance_to_quit(wait_s=8):
 
 # ---------- 메시지 ----------
 MB_OK, MB_YESNO, MB_ICONINFO, MB_ICONWARN, MB_TOPMOST = 0x0, 0x4, 0x40, 0x30, 0x40000
+MB_SETFOREGROUND = 0x10000
 IDYES = 6
 
 
 def msgbox(text, title="PC Remote Touchpad", flags=MB_OK | MB_ICONINFO):
-    return user32.MessageBoxW(None, text, title, flags | MB_TOPMOST)
+    return user32.MessageBoxW(None, text, title, flags | MB_TOPMOST | MB_SETFOREGROUND)
 
 
 # ---------- 자동 실행 ----------

@@ -31,7 +31,7 @@ import relay
 from padproto import Dispatcher, MockInjector
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 STABLE = False          # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
@@ -434,11 +434,13 @@ class Agent:
         winsys.open_folder(log_dir())
 
     def do_uninstall(self, *_):
-        import winsys
-        if winsys.msgbox(self.t["uninstall_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
-            return
-        winsys.uninstall_later()
-        self.quit()
+        def work():                     # 확인 창은 트레이 메뉴 처리 밖에서 (안에서 띄우면 멈출 수 있음)
+            import winsys
+            if winsys.msgbox(self.t["uninstall_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
+                return
+            winsys.uninstall_later()
+            self.quit()
+        threading.Thread(target=work, daemon=True).start()
 
     def quit(self, *_):
         self.stop.set()
@@ -657,6 +659,10 @@ class TrayClient:
         webbrowser.open(relay.DASH_URL)
 
     def do_logon_input(self, *_):
+        # 확인 창은 트레이 메뉴 처리 밖(별도 스레드)에서 — 메뉴 처리 중에 띄우면 탐색기와 서로 기다리느라 창이 멈춤
+        threading.Thread(target=self._logon_input, daemon=True).start()
+
+    def _logon_input(self):
         import store
         import winsys
         if (self.st or {}).get("logon_input"):
@@ -731,6 +737,9 @@ class TrayClient:
         winsys.open_folder(store.log_dir())
 
     def do_uninstall(self, *_):
+        threading.Thread(target=self._uninstall, daemon=True).start()     # 확인 창 → 트레이 메뉴 처리 밖에서
+
+    def _uninstall(self):
         import store
         import winsys
         if winsys.msgbox(self.t["svc_uninstall_q"], self.t["app"], winsys.MB_YESNO | winsys.MB_ICONWARN) != winsys.IDYES:
