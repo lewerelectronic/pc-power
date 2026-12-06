@@ -31,6 +31,7 @@
     position:relative; touch-action:none; display:flex; align-items:center; justify-content:center; }
   #hint { color:#64748b; font-size:13px; text-align:center; line-height:1.8; pointer-events:none; padding:16px; }
   #pad.active #hint { opacity:.35; }
+  #pad.drag { border-color:var(--acc); box-shadow:inset 0 0 0 2px var(--acc); }
   #msg { position:absolute; left:12px; right:12px; top:12px; padding:10px 12px; border-radius:12px;
     background:#7f1d1d; color:#fee2e2; font-size:14px; display:none; flex-direction:column; gap:10px; touch-action:auto; }
   #msg.show { display:flex; }
@@ -77,6 +78,9 @@
   #settings input[type=range] { width:100%; }
   #settings input[type=checkbox] { width:22px; height:22px; }
   #settings .note { color:var(--dim); font-size:12px; line-height:1.6; }
+  #settings label.chk small { display:block; color:var(--dim); font-size:12px; margin-top:2px; }
+  #settings #upd { display:none; color:#fbbf24; font-size:12px; }
+  #settings #upd.on { display:block; }
   #settings .close { margin-top:auto; background:var(--acc); color:#fff; border:0; border-radius:12px; padding:14px; font-size:16px; }
 </style>
 </head>
@@ -114,6 +118,11 @@
     <label><span><span data-t="accel"></span> <b id="accV"></b></span><input id="acc" type="range" min="0" max="2" step="0.1"></label>
     <label><span><span data-t="scroll"></span> <b id="scrV"></b></span><input id="scr" type="range" min="0.3" max="3" step="0.1"></label>
     <label class="chk"><input id="inv" type="checkbox"><span data-t="invert"></span></label>
+    <label class="chk"><input id="optFling" type="checkbox"><span data-t="optFling"></span></label>
+    <label class="chk"><input id="optDrag" type="checkbox"><span data-t="optDrag"></span></label>
+    <label class="chk"><input id="optZoom" type="checkbox"><span data-t="optZoom"></span></label>
+    <label class="chk"><input id="optSwipe" type="checkbox"><span data-t="optSwipe"></span></label>
+    <div id="upd" data-t="needUpd"></div>
     <div class="note" data-t="note"></div>
     <button class="link" id="relink" data-t="relink"></button>
     <button class="close" id="closeSet" data-t="done"></button>
@@ -158,6 +167,12 @@
       paste:"붙여넣기", useLink:"연결", badInput:"링크를 못 찾았어요. 텔레그램에서 받은 링크 전체를 붙여 넣어 주세요.",
       instIos:"📲 공유 → <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어요", instAnd:"📲 ⋮ → <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어요",
       hint:"한 손가락: 커서 이동 · 톡 = 클릭<br>두 손가락: 위아래 스크롤 · 톡 = 오른쪽 클릭",
+      hint2:"한 손가락: 이동 · 톡 = 클릭 · 톡 하고 바로 눌러 끌기<br>두 손가락: 스크롤 · 톡 = 오른쪽 클릭 · 벌리기 = 확대<br>세 손가락: ↑ 창 모아 보기 · ↓ 바탕화면 · ↔ 앱 전환",
+      optFling:"튕기면 계속 스크롤 (관성)",
+      optDrag:"톡 하고 바로 다시 눌러 끌기<small>창 옮기기·글자 선택·진행바 끌기. 켜면 클릭이 0.2초 늦게 들어가요.</small>",
+      optZoom:"두 손가락 벌리기·오므리기 = 확대·축소<small>PC에 Ctrl+휠을 보내요 (브라우저·사진·오피스)</small>",
+      optSwipe:"세 손가락 쓸기<small>위: 창 모아 보기 · 아래: 바탕화면 · 좌우: 앱 전환 · 톡: 검색</small>",
+      needUpd:"끌기·확대·가로 스크롤·세 손가락은 PC 프로그램 1.5 이상에서 돼요. PC 트레이 메뉴 → 업데이트 확인.",
       b10:"10초", play:"재생", f10:"10초", full:"전체", vdn:"볼륨−", vup:"볼륨+", type:"입력",
       send:"보내기", placeholder:"보낼 글자 (한글 OK)", sens:"커서 감도", accel:"가속", scroll:"스크롤 속도",
       invert:"스크롤 방향 반대로", done:"닫기",
@@ -180,6 +195,12 @@
       paste:"Paste", useLink:"Connect", badInput:"No link found. Paste the whole link you got in Telegram.",
       instIos:"📲 Share → <b>Add to Home Screen</b> to use it like an app", instAnd:"📲 ⋮ → <b>Add to Home Screen</b> to use it like an app",
       hint:"One finger: move · tap = click<br>Two fingers: scroll · tap = right-click",
+      hint2:"One finger: move · tap = click · tap, then touch again to drag<br>Two fingers: scroll · tap = right-click · spread = zoom<br>Three fingers: ↑ Task view · ↓ desktop · ↔ switch apps",
+      optFling:"Keep scrolling after a flick",
+      optDrag:"Tap, then touch again to drag<small>Move windows, select text, drag sliders. Clicks wait 0.2 s when on.</small>",
+      optZoom:"Pinch to zoom<small>Sends Ctrl+wheel to the PC (browsers, photos, Office)</small>",
+      optSwipe:"Three-finger swipes<small>Up: Task view · down: desktop · sideways: switch apps · tap: search</small>",
+      needUpd:"Drag, zoom, sideways scrolling and three-finger swipes need PC app 1.5 or later. Update it from the PC tray menu.",
       b10:"10 s", play:"Play", f10:"10 s", full:"Full", vdn:"Vol−", vup:"Vol+", type:"Type",
       send:"Send", placeholder:"Text to send", sens:"Pointer speed", accel:"Acceleration", scroll:"Scroll speed",
       invert:"Reverse scroll direction", done:"Close",
@@ -189,16 +210,20 @@
   document.title = lang === "ko" ? "PC 터치패드" : "PC Touchpad";
   document.querySelectorAll("[data-t]").forEach(e => e.innerHTML = S[e.dataset.t]);
   const $ = id => document.getElementById(id);
-  $("hint").innerHTML = S.hint;
+  let caps = new Set();     // PC 프로그램이 되는 기능 (1.5~: drag zoom hscroll swipe)
+  const renderHint = () => {
+    $("hint").innerHTML = (caps.has("drag") ? S.hint2 : S.hint) +
+      (standalone ? "" : `<span class="inst">${ios ? S.instIos : S.instAnd}</span>`);
+  };
+  renderHint();
   $("sendText").textContent = S.send;
   $("text").placeholder = S.placeholder;
   $("retry").textContent = S.retry;
   $("relinkMsg").textContent = S.relink;
   $("linkIn").placeholder = "https://lewerelectronic.github.io/pc-power/pad/#k=…";
-  if (!standalone) $("hint").innerHTML += `<span class="inst">${ios ? S.instIos : S.instAnd}</span>`;
 
   // ---------- 설정 (브라우저에 저장) ----------
-  const cfg = { sens: 1.4, acc: 1.0, scr: 1.0, inv: false };
+  const cfg = { sens: 1.4, acc: 1.0, scr: 1.0, inv: false, fling: true, drag: true, zoom: true, swipe: true };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem("tpcfg") || "{}")); } catch (e) {}
   const saveCfg = () => { try { localStorage.setItem("tpcfg", JSON.stringify(cfg)); } catch (e) {} };
   const bindRange = (id, key, out) => {
@@ -206,8 +231,11 @@
     el.addEventListener("input", () => { cfg[key] = +el.value; $(out).textContent = (+el.value).toFixed(1); saveCfg(); });
   };
   bindRange("sens", "sens", "sensV"); bindRange("acc", "acc", "accV"); bindRange("scr", "scr", "scrV");
-  $("inv").checked = !!cfg.inv;
-  $("inv").addEventListener("change", () => { cfg.inv = $("inv").checked; saveCfg(); });
+  const bindChk = (id, key) => {
+    $(id).checked = !!cfg[key];
+    $(id).addEventListener("change", () => { cfg[key] = $(id).checked; saveCfg(); });
+  };
+  bindChk("inv", "inv"); bindChk("optFling", "fling"); bindChk("optDrag", "drag"); bindChk("optZoom", "zoom"); bindChk("optSwipe", "swipe");
   $("gear").addEventListener("click", () => $("settings").classList.add("open"));
   $("closeSet").addEventListener("click", () => $("settings").classList.remove("open"));
 
@@ -315,6 +343,7 @@
 
   function teardown() {
     live = false;
+    try { resetGestures(); } catch (e) {}       // (스크립트가 다 뜨기 전이면 아직 없음)
     $("note").className = "";
     $("text").classList.remove("secret");
     try { pc && pc.close(); } catch (e) {}
@@ -379,8 +408,14 @@
       await withTimeout(sub.ready, 10000, "net");
       // 1) hello → PC가 중계(TURN) 출입증을 줌 (중계를 안 켰으면 빈 목록, 예전 PC 프로그램은 답 없음 → 그냥 진행)
       await publish(await seal({ k: "hello", s: sid, f: "pad", ts: Date.now() }));
-      let relayIce = [];
-      try { const r = await withTimeout(iceReply, 5000, "nohello"); relayIce = Array.isArray(r.ice) ? r.ice : []; } catch (x) {}
+      let relayIce = [], newCaps = new Set();
+      try {
+        const r = await withTimeout(iceReply, 5000, "nohello");
+        relayIce = Array.isArray(r.ice) ? r.ice : [];
+        if (Array.isArray(r.caps)) newCaps = new Set(r.caps.filter((x) => typeof x === "string"));
+      } catch (x) {}
+      caps = newCaps; renderHint();
+      $("upd").classList.toggle("on", !caps.has("drag"));
       teardown();
       pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }].concat(relayIce) });
       ctl = pc.createDataChannel("ctl");
@@ -472,8 +507,8 @@
   $("relink").addEventListener("click", () => openSetup(""));
   $("relinkMsg").addEventListener("click", () => openSetup(""));
 
-  const send = (o) => {
-    const ch = (o.t === "m" || o.t === "s") && mv && mv.readyState === "open" ? mv : ctl;
+  const send = (o, ordered) => {      // ordered: 순서·도착 보장 통로로 (끄는 중 이동)
+    const ch = !ordered && (o.t === "m" || o.t === "s") && mv && mv.readyState === "open" ? mv : ctl;
     if (live && ch && ch.readyState === "open") { try { ch.send(JSON.stringify(o)); return true; } catch (e) {} }
     return false;
   };
@@ -491,32 +526,120 @@
 
   // ---------- 터치패드 ----------
   const pad = $("pad");
-  const TAP_MS = 200, TAP2_MS = 260, TAP_MOVE = 10;
+  const TAP_MS = 200, TAP2_MS = 260, TAP3_MS = 320, TAP_MOVE = 10;
+  const DRAG_WAIT = 200;            // 톡 뒤 이 안에 다시 누르면: 움직이면 끌기, 바로 떼면 더블클릭
+  const DBL_MS = 300;               // 두 번째 톡을 이보다 빨리 떼면 더블클릭 (오래 눌렀다 떼면 그냥 클릭)
+  const DECIDE_PX = 12;             // 두 손가락이 이만큼 움직이면 스크롤인지 확대인지 정함
+  const ZOOM_STEP = 0.16;           // 손가락 사이가 약 17% 벌어질(좁아질) 때마다 한 칸
+  const SWIPE_PX = 36, SWITCH_PX = 70;   // 세 손가락: 쓸기로 보는 거리, 앱 전환 한 칸
+  const FLING_MIN = 0.5, FLING_TAU = 325;  // 관성: 시작 속도(휠 단위/ms), 줄어드는 빠르기(ms)
   let g = null;          // 지금 제스처
-  let mx = 0, my = 0, sy = 0, raf = 0;   // 프레임마다 모아서 보냄 (소수점은 다음 프레임으로 이월)
+  let pend = 0;          // 첫 톡 클릭 대기 타이머
+  let drag = false;      // 왼쪽 버튼 누른 채 끄는 중
+  let sw = null;         // 세 손가락 좌우: Alt 누른 채 앱 고르는 중
+  let hold = 0;          // 누르는 중 신호 타이머 (끊기면 PC가 2초 뒤 알아서 뗌)
+  let fling = null;      // 관성 스크롤
+  let mx = 0, my = 0, sy = 0, sx = 0, raf = 0;   // 프레임마다 모아서 보냄 (소수점은 다음 프레임으로 이월)
+  const canDrag = () => cfg.drag && caps.has("drag");
+  const canZoom = () => cfg.zoom && caps.has("zoom");
+  const canSwipe = () => cfg.swipe && caps.has("swipe");
+  const canH = () => caps.has("hscroll");
 
   const flush = () => {
     raf = 0;
     const ix = Math.trunc(mx), iy = Math.trunc(my);
-    if (ix || iy) { if (send({ t: "m", x: ix, y: iy })) { mx -= ix; my -= iy; } else { mx = my = 0; } }
-    const isy = Math.trunc(sy);
-    if (isy) { if (send({ t: "s", y: isy })) sy -= isy; else sy = 0; }
+    if (ix || iy) { if (send({ t: "m", x: ix, y: iy }, drag)) { mx -= ix; my -= iy; } else { mx = my = 0; } }
+    if (!canH()) sx = 0;
+    const isy = Math.trunc(sy), isx = Math.trunc(sx);
+    if (isy || isx) {
+      const o = { t: "s", y: isy }; if (isx) o.x = isx;
+      if (send(o)) { sy -= isy; sx -= isx; } else { sy = sx = 0; }
+    }
   };
   const queue = () => { if (!raf) raf = requestAnimationFrame(flush); };
+  const flushNow = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } flush(); };
 
   const center = (tl) => {
     let x = 0, y = 0;
     for (const t of tl) { x += t.clientX; y += t.clientY; }
     return { x: x / tl.length, y: y / tl.length };
   };
+  const spread = (tl) => tl.length < 2 ? 0 : Math.hypot(tl[0].clientX - tl[1].clientX, tl[0].clientY - tl[1].clientY);
+
+  // 누르는 중 신호
+  const startHold = () => { if (!hold) hold = setInterval(() => send({ t: "h" }), 400); };
+  const stopHold = () => { if (hold && !drag && !sw) { clearInterval(hold); hold = 0; } };
+  // 탭앤드래그
+  const startDrag = () => {
+    if (!send({ t: "d", b: "l" })) return false;
+    drag = true; startHold(); buzz(12); pad.classList.add("drag");
+    return true;
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    flushNow();                                   // 남은 이동을 먼저 보내고 뗌 (같은 통로라 순서대로 도착)
+    send({ t: "u", b: "l" });
+    drag = false; stopHold(); pad.classList.remove("drag");
+  };
+  // 세 손가락 좌우: Alt 누른 채 Tab으로 앱 고르기, 손 떼면 그 앱으로
+  const swStart = (right) => {
+    if (!send({ t: "d", b: "alt" })) return false;
+    send({ t: "k", k: right ? "tab" : "stab" });
+    sw = { acc: 0 }; startHold(); buzz(10);
+    return true;
+  };
+  const swEnd = () => { if (!sw) return; send({ t: "u", b: "alt" }); sw = null; stopHold(); };
+  // 관성 스크롤
+  const stopFling = () => { if (fling) { cancelAnimationFrame(fling.raf); fling = null; } };
+  const startFling = (vy, vx) => {
+    if (!cfg.fling || Math.hypot(vx, vy) < FLING_MIN) return;
+    let last = performance.now();
+    fling = { vy, vx, raf: 0, until: last + 3000 };
+    const step = (now) => {
+      if (!fling) return;
+      const dt = Math.min(now - last, 50); last = now;
+      sy += fling.vy * dt; sx += fling.vx * dt;
+      const f = Math.exp(-dt / FLING_TAU); fling.vy *= f; fling.vx *= f;
+      flush();
+      if (!live || now > fling.until || Math.hypot(fling.vx, fling.vy) < 0.04) { fling = null; return; }
+      fling.raf = requestAnimationFrame(step);
+    };
+    fling.raf = requestAnimationFrame(step);
+  };
+  const flingFromSamples = () => {
+    const now = performance.now(), v = (g.samples || []).filter((x) => now - x.t < 100);
+    if (v.length < 2 || now - v[v.length - 1].t > 60) return;        // 멈췄다가 뗐으면 관성 없음
+    const span = Math.max(v[v.length - 1].t - v[0].t, 16);
+    let ty = 0, tx = 0;
+    for (const x of v.slice(1)) { ty += x.y; tx += x.x; }
+    startFling(ty / span, tx / span);
+  };
+  function resetGestures() {             // 연결이 끊기면 (PC는 신호가 끊기면 2초 뒤 버튼·Alt를 알아서 뗌)
+    clearTimeout(pend); pend = 0; drag = false; sw = null; stopFling();
+    clearInterval(hold); hold = 0; mx = my = sy = sx = 0;
+    pad.classList.remove("drag");
+  }
+
+  // 손가락 수가 바뀌면 기준점을 다시
+  const anchor = (tl, now) => {
+    const c = center(tl);
+    g.x = c.x; g.y = c.y; g.t = now; g.n = tl.length;
+    if (tl.length === 2 && g.max === 2) { g.d0 = g.dPrev = spread(tl); g.cx = g.cy = 0; }
+    if (tl.length === 3 && g.max === 3 && g.mode !== "switch" && g.mode !== "done") { g.mode = null; g.tx = g.ty = 0; }
+  };
 
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
     const now = performance.now();
-    if (!g) g = { start: now, max: 0, travel: 0 };
+    stopFling();
+    if (!g) {
+      g = { start: now, max: 0, travel: 0, mode: null, hx: 0, hy: 0, second: false };
+      if (pend && e.touches.length === 1) { clearTimeout(pend); pend = 0; g.second = true; }   // 톡 하고 바로 다시 누름
+    }
+    if (pend) { clearTimeout(pend); pend = 0; send({ t: "c", b: "l" }); }
     g.max = Math.max(g.max, e.touches.length);
-    const c = center(e.touches);
-    g.x = c.x; g.y = c.y; g.t = now; g.n = e.touches.length;
+    if (g.second && e.touches.length > 1 && !drag) { g.second = false; send({ t: "c", b: "l" }); }  // 손가락이 늘면 첫 톡은 그냥 클릭
+    anchor(e.touches, now);
     pad.classList.add("active");
   }, { passive: false });
 
@@ -525,33 +648,88 @@
     if (!g) return;
     const now = performance.now();
     const n = e.touches.length;
+    if (n !== g.n) { anchor(e.touches, now); return; }
     const c = center(e.touches);
-    if (n !== g.n) { g.x = c.x; g.y = c.y; g.t = now; g.n = n; return; }   // 손가락 수가 바뀌면 기준점만 다시
     const dx = c.x - g.x, dy = c.y - g.y;
     const dt = Math.max(now - g.t, 1);
     g.x = c.x; g.y = c.y; g.t = now;
     g.travel += Math.hypot(dx, dy);
-    if (n === 1 && g.max === 1) {
+    if (drag) {                                         // 끄는 중: 손가락 수와 상관없이 따라감
+      mx += dx * cfg.sens; my += dy * cfg.sens; queue();
+    } else if (n === 1 && g.max === 1) {
       // 가속: 빠르게 밀수록 더 멀리 (px/ms)
       const v = Math.hypot(dx, dy) / dt;
       const gain = cfg.sens * (1 + cfg.acc * Math.min(Math.max(v - 0.15, 0), 2.5) * 1.2);
-      mx += dx * gain; my += dy * gain; queue();
-    } else if (n === 2) {
-      // 손가락 방향으로 화면이 따라옴 (폰처럼). 위로 밀면 아래로 스크롤.
+      if (g.second) {
+        // 두 번째 터치: 커서는 아직 안 움직이고 모아 둠 → 움직이기 시작하면 누르고 나서 그만큼 이동
+        g.hx += dx * gain; g.hy += dy * gain;
+        if (g.travel >= TAP_MOVE && canDrag() && startDrag()) { mx += g.hx; my += g.hy; g.hx = g.hy = 0; queue(); g.second = false; }
+      } else { mx += dx * gain; my += dy * gain; queue(); }
+    } else if (n === 2 && g.max === 2) {
+      const d = spread(e.touches), dd = d - g.dPrev;
+      g.dPrev = d; g.travel += Math.abs(dd);
       const k = 3 * cfg.scr * (cfg.inv ? -1 : 1);
-      sy += dy * k; queue();
+      const scroll = (ddx, ddy) => {
+        // 손가락 방향으로 화면이 따라옴 (폰처럼). 위로 밀면 아래로, 왼쪽으로 밀면 오른쪽으로.
+        const vy = g.rail === "x" ? 0 : ddy * k, vx = g.rail === "y" ? 0 : -ddx * k;
+        sy += vy; sx += vx; queue();
+        (g.samples = g.samples || []).push({ t: now, y: vy, x: vx });
+        if (g.samples.length > 12) g.samples.shift();
+      };
+      if (!g.mode) {
+        g.cx += dx; g.cy += dy;
+        const cm = Math.hypot(g.cx, g.cy), sp = Math.abs(d - g.d0);
+        if (canZoom() && sp > DECIDE_PX && sp > cm) { g.mode = "zoom"; g.dRef = d; }
+        else if (cm > (canZoom() ? DECIDE_PX : 2)) {
+          g.mode = "scroll";
+          // 처음 움직인 방향으로 고정 (세로로 읽다가 옆으로 새지 않게)
+          g.rail = !canH() ? "y" : Math.abs(g.cx) > Math.abs(g.cy) * 1.2 ? "x" : "y";
+          scroll(g.cx, g.cy);
+        }
+      } else if (g.mode === "scroll") {
+        scroll(dx, dy);
+      } else if (g.mode === "zoom") {
+        const steps = Math.max(-10, Math.min(10, Math.trunc(Math.log(d / g.dRef) / ZOOM_STEP)));
+        if (steps && send({ t: "z", n: steps })) { g.dRef *= Math.exp(steps * ZOOM_STEP); buzz(4); }
+      }
+    } else if (n === 3 && g.max === 3 && canSwipe()) {
+      if (!g.mode) {
+        g.tx += dx; g.ty += dy;
+        if (Math.hypot(g.tx, g.ty) > SWIPE_PX) {
+          if (Math.abs(g.ty) > Math.abs(g.tx)) { send({ t: "g", g: g.ty < 0 ? "tasks" : "desktop" }); g.mode = "done"; buzz(12); }
+          else if (swStart(g.tx > 0)) g.mode = "switch";
+          else g.mode = "done";
+        }
+      } else if (g.mode === "switch" && sw) {
+        sw.acc += dx;
+        while (sw.acc > SWITCH_PX) { send({ t: "k", k: "tab" }); sw.acc -= SWITCH_PX; buzz(5); }
+        while (sw.acc < -SWITCH_PX) { send({ t: "k", k: "stab" }); sw.acc += SWITCH_PX; buzz(5); }
+      }
     }
   }, { passive: false });
 
   const end = (e) => {
     e.preventDefault();
     if (!g) return;
-    if (e.touches.length) { const c = center(e.touches); g.x = c.x; g.y = c.y; g.n = e.touches.length; return; }
-    const dur = performance.now() - g.start;
-    if (e.type === "touchend" && g.travel < TAP_MOVE) {
-      if (g.max === 1 && dur < TAP_MS) { send({ t: "c", b: "l" }); buzz(8); }
-      else if (g.max === 2 && dur < TAP2_MS) { send({ t: "c", b: "r" }); buzz([8, 40, 8]); }
+    if (g.mode === "scroll" && e.touches.length < 2 && !g.flung) {    // 두 손가락 중 하나라도 떼는 순간 관성 판단
+      g.flung = true;
+      if (e.type === "touchend") flingFromSamples();
     }
+    if (e.touches.length) { anchor(e.touches, performance.now()); return; }
+    const dur = performance.now() - g.start;
+    const tap = e.type === "touchend" && g.travel < TAP_MOVE;
+    if (sw) swEnd();
+    if (drag) endDrag();
+    else if (tap && g.max === 1 && g.second) {
+      send({ t: "c", b: "l" });
+      if (dur < DBL_MS) send({ t: "c", b: "l" });      // 톡톡 = 더블클릭
+      buzz(8);
+    } else if (tap && g.max === 1 && dur < TAP_MS) {
+      if (canDrag()) pend = setTimeout(() => { pend = 0; send({ t: "c", b: "l" }); }, DRAG_WAIT);
+      else send({ t: "c", b: "l" });
+      buzz(8);
+    } else if (tap && g.max === 2 && dur < TAP2_MS && g.mode !== "zoom") { send({ t: "c", b: "r" }); buzz([8, 40, 8]); }
+    else if (tap && g.max === 3 && dur < TAP3_MS && !g.mode && canSwipe()) { send({ t: "g", g: "search" }); buzz(12); }
     g = null;
     pad.classList.remove("active");
   };

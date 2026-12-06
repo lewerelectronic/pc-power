@@ -31,6 +31,8 @@ import zlib
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from padproto import CAPS
+
 log = logging.getLogger("rtc")
 
 NTFY = "https://ntfy.sh"
@@ -371,7 +373,8 @@ class PadService:
     async def _hello(self, link, sid, compress):
         ice = await self._relay_ice()
         log.info("hello from phone (session %s) → relay %s", sid[:8], "on" if ice else "off")
-        reply = {"k": "ice", "s": sid, "f": "pc", "ts": int(time.time() * 1000), "ice": ice or [], "v": self.version}
+        reply = {"k": "ice", "s": sid, "f": "pc", "ts": int(time.time() * 1000), "ice": ice or [], "v": self.version,
+                 "caps": list(CAPS)}
         try:
             await self.loop.run_in_executor(None, publish, self.ntfy, link.topic, seal(link.key, link.topic, reply, compress))
         except Exception as e:
@@ -469,6 +472,9 @@ class PadService:
         if not s:
             return
         log.info("session %s closed (%s)", sid[:8], why)
+        rel = getattr(self.disp, "release_all", None)
+        if rel and s.connected:
+            rel("phone disconnected")                  # 끄는 중에 끊기면 바로 뗌
         await close_pc(s.pc)
         self.on_change()
 
@@ -489,7 +495,7 @@ async def _selftest_async():
 
         def move(self, dx, dy): self.ev.append(("move", dx, dy))
         def click(self, b): self.ev.append(("click", b))
-        def wheel(self, d): self.ev.append(("wheel", d))
+        def wheel(self, d, dx=0): self.ev.append(("wheel", d))
         def key(self, k): self.ev.append(("key", k))
         def text(self, s): self.ev.append(("text", s))
 

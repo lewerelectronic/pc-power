@@ -43,13 +43,44 @@ async def main(secret_b64, ntfy):
     hello = rtcpad.seal(link.key, link.topic, {"k": "hello", "s": sid, "f": "pad", "ts": int(time.time() * 1000)})
     await loop.run_in_executor(None, rtcpad.publish, ntfy, link.topic, hello)
     r = await asyncio.wait_for(ice_reply, 20)
-    print(f"hello reply: relay servers {len(r.get('ice') or [])}, PC app v{r.get('v')}")
+    print(f"hello reply: relay servers {len(r.get('ice') or [])}, PC app v{r.get('v')}, caps {r.get('caps')}")
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=rtcpad.STUN[0])]))
     ch = pc.createDataChannel("ctl")
     got = loop.create_future()
 
+    async def gestures():
+        """1.5 제스처를 폰 페이지처럼 보냄. 마지막엔 누른 채로 3.5초 기다려 PC가 알아서 떼는지 (CI 훅으로 확인)."""
+        def tx(o):
+            ch.send(json.dumps(o))
+        tx({"t": "d", "b": "l"})
+        for _ in range(10):
+            tx({"t": "m", "x": 5, "y": 0})
+            await asyncio.sleep(0.02)
+        tx({"t": "h"})
+        tx({"t": "u", "b": "l"})
+        await asyncio.sleep(0.3)
+        tx({"t": "z", "n": 2})
+        tx({"t": "z", "n": -2})
+        tx({"t": "s", "y": 0, "x": 120})
+        await asyncio.sleep(0.3)
+        tx({"t": "d", "b": "alt"})
+        tx({"t": "k", "k": "tab"})
+        await asyncio.sleep(0.3)
+        tx({"t": "u", "b": "alt"})
+        await asyncio.sleep(0.3)
+        tx({"t": "g", "g": "desktop"})
+        await asyncio.sleep(0.5)
+        tx({"t": "g", "g": "desktop"})
+        await asyncio.sleep(0.5)
+        tx({"t": "d", "b": "l"})                      # 떼지 않음
+        await asyncio.sleep(3.5)
+        tx({"t": "p", "n": 4242})
+
     @ch.on("open")
     def on_open():
+        if os.environ.get("CI_PHONE_SCRIPT") == "gestures":
+            asyncio.ensure_future(gestures())
+            return
         for _ in range(int(os.environ.get("CI_PHONE_MOVES", "1"))):
             ch.send(json.dumps({"t": "m", "x": 3, "y": 4}))
         ch.send(json.dumps({"t": "p", "n": 4242}))

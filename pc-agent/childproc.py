@@ -173,7 +173,7 @@ def run_input(mock=False, mock_log=None, debug=False):
     else:
         from winput import WinInjector
         inj = WinInjector()
-    disp = Dispatcher(inj)
+    disp = Dispatcher(inj, watchdog=True)          # 누른 채 신호가 끊기면 버튼을 뗌
     io.emit({"t": "ready", "pid": os.getpid()})
     log.info("input helper ready (pid %d, session %s)", os.getpid(), _session_id())
     threading.Thread(target=_watch_user_desktop, args=(io, mock or not IS_WIN), name="desk", daemon=True).start()
@@ -183,6 +183,7 @@ def run_input(mock=False, mock_log=None, debug=False):
         if n == 1:
             log.info("first input received")
         disp.handle(line)
+    disp.release_all("service closed")
     return 0
 
 

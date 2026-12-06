@@ -140,6 +140,8 @@ class SecureInput:
         return st[0].lower() == "winlogon" and st[1] == LOGONUI
 
     def _apply(self, m):
+        if m.get("t") in ("d", "u", "h", "z", "g"):   # 끌기·확대·세 손가락은 로그인 화면에 필요 없음 (서비스도 안 보냄)
+            return
         st = self._check()
         if not self.allowed(st):
             self.refused += 1
@@ -152,7 +154,7 @@ class SecureInput:
         elif t == "c":
             self.inj.click(m["b"])
         elif t == "s":
-            self.inj.wheel(m["y"])
+            self.inj.wheel(m["y"], m.get("x", 0))
         elif t == "k":
             self.inj.key(m["k"])
         elif t == "txt":

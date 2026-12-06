@@ -134,6 +134,9 @@ def main():
     if before and after:
         check(before != after, "mouse cursor actually moved on the runner's desktop")
 
+    # ---- 1.5 제스처: 실제로 들어간 입력을 저수준 훅으로 확인 ----
+    gesture_checks(env)
+
     # ---- 2단계: 로그인·잠금 화면 입력 (기본 꺼짐 → 관리자가 켬 → 잠금 화면에서만) ----
     st = ctlpipe.call({"c": "status"})
     check(st.get("logon_input") is False and not st.get("secure"), "sign-in screen input is off by default")
@@ -179,6 +182,43 @@ def main():
     check(not os.path.exists(store.data_dir()), "uninstall removes saved secrets")
     print("\n".join(["", "service test " + ("OK" if not fails else "FAILED: " + "; ".join(fails))]))
     return 0 if not fails else 1
+
+
+def gesture_checks(env):
+    import ci_hooks
+    rec = ci_hooks.Recorder()
+    check(rec.start(), f"input hooks installed ({rec.error})")
+    r = subprocess.call([sys.executable, "ci_phone.py", SECRET], env=dict(env, CI_PHONE_SCRIPT="gestures"))
+    time.sleep(1)
+    rec.stop()
+    check(r == 0, "fake phone sent the 1.5 gestures")
+    ev = [e for e in rec.events if e[3]]                      # SendInput으로 넣은 것만
+    print("hooked:", [(e[0], hex(e[1]) if e[0] == "m" else e[1], e[2] if e[0] == "m" else hex(e[2])) for e in ev][:60])
+    M = ci_hooks
+    downs = [e for e in ev if e[0] == "m" and e[1] == M.WM_LBUTTONDOWN]
+    ups = [e for e in ev if e[0] == "m" and e[1] == M.WM_LBUTTONUP]
+    check(len(downs) == 2 and len(ups) == 2 and downs[0][4] < ups[0][4] < downs[1][4] < ups[1][4],
+          f"tap-and-drag: left button down/up pairs ({len(downs)} down, {len(ups)} up)")
+    if len(downs) == 2 and len(ups) == 2:
+        held = ups[1][4] - downs[1][4]
+        check(1.5 <= held <= 3.5, f"button left down without a release is released by the PC after {held:.1f}s")
+    ctrl, zoom, plain = False, [], []
+    for e in ev:
+        if e[0] == "k" and e[2] in (0x11, 0xA2, 0xA3):
+            ctrl = e[1] == "down"
+        elif e[0] == "m" and e[1] == M.WM_MOUSEWHEEL:
+            (zoom if ctrl else plain).append(e[2])
+    check(zoom == [120, 120, -120, -120] and not plain and not ctrl, f"zoom = Ctrl + wheel ({zoom}, without Ctrl {plain})")
+    hw = [e[2] for e in ev if e[0] == "m" and e[1] == M.WM_MOUSEHWHEEL]
+    check(hw == [120], f"sideways scroll = horizontal wheel ({hw})")
+    keys = [(e[1], e[2]) for e in ev if e[0] == "k" and e[2] not in (0x11, 0xA2, 0xA3)]
+    alt = [k for k in keys if k[1] in (0x12, 0xA4, 0xA5, 0x09)]
+    check([k[0] for k in alt] == ["down", "down", "up", "up"] and alt[1][1] == 0x09 and alt[2][1] == 0x09,
+          f"three-finger sideways = Alt held, Tab, Alt released ({alt})")
+    win = [k for k in keys if k[1] in (0x5B, 0x44)]
+    check(win[:2] == [("down", 0x5B), ("down", 0x44)] and len(win) == 8, f"three-finger down = Win+D ({win})")
+    with open(os.path.join(store.log_dir(), "service.log"), encoding="utf-8", errors="replace") as f:
+        check("releasing held button (no signal" in f.read(), "service log shows the automatic release")
 
 
 if __name__ == "__main__":

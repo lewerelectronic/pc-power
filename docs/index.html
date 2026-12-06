@@ -371,14 +371,20 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><th>동작</th><th>하는 일</th></tr>
       <tr><td>한 손가락으로 밀기</td><td>커서 이동 (빨리 밀수록 멀리 가요)</td></tr>
       <tr><td>한 손가락 톡</td><td>왼쪽 클릭 (빠르게 두 번 = 더블클릭)</td></tr>
-      <tr><td>두 손가락으로 위아래</td><td>스크롤</td></tr>
+      <tr><td>톡 하고 바로 다시 눌러 밀기</td><td>누른 채 끌기 — 창 옮기기, 글자 선택, 유튜브 진행바 (손 떼면 놓아요)</td></tr>
+      <tr><td>두 손가락으로 위아래·옆으로</td><td>스크롤 (튕기면 조금 더 미끄러져요)</td></tr>
       <tr><td>두 손가락 톡</td><td>오른쪽 클릭</td></tr>
+      <tr><td>두 손가락 벌리기·오므리기</td><td>확대·축소 (Ctrl+휠 — 브라우저·사진·오피스)</td></tr>
+      <tr><td>세 손가락 위 / 아래</td><td>창 모아 보기 (Win+Tab) / 바탕화면 (Win+D)</td></tr>
+      <tr><td>세 손가락 옆으로</td><td>앱 전환 — 밀고 있는 동안 고르고 손 떼면 그 앱으로 (Alt+Tab)</td></tr>
+      <tr><td>세 손가락 톡</td><td>검색 (Win+S)</td></tr>
       <tr><td>⏪ ⏯ ⏩ ⛶</td><td>유튜브 10초 뒤로·재생/정지·10초 앞으로·전체 화면 (J·Space·L·F 키)</td></tr>
       <tr><td>🔉 🔊</td><td>윈도우 볼륨 (누르고 있으면 계속)</td></tr>
       <tr><td>⌨ 입력</td><td>글자를 써서 보내면 PC에 붙여 넣어져요. 한글도 돼요. PC 클립보드 내용은 덮어써요. 로그인 화면에서는 클립보드를 쓰지 않고 한 글자씩 쳐요.</td></tr>
     </table>
     <ul>
-      <li>⚙︎에서 커서 감도·가속·스크롤 속도·스크롤 방향을 바꿀 수 있어요.</li>
+      <li>⚙︎에서 커서 감도·가속·스크롤 속도·스크롤 방향을 바꾸고, 관성·끌기·확대·세 손가락을 하나씩 끌 수 있어요. 끌기를 켜 두면 한 번 톡 클릭이 0.2초 늦게 들어가요 (두 번째 톡을 기다려서).</li>
+      <li>끌기·확대·옆으로 스크롤·세 손가락은 PC 프로그램 1.5부터 돼요. 끄는 중에 연결이 끊기면 PC가 2초 뒤 알아서 놓아요.</li>
       <li>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.</li>
       <li>링크는 한 번 만들어지면 PC를 재부팅해도 그대로예요. 트레이 메뉴 → 문제 해결 → <b>새 링크 만들기</b>를 눌렀을 때만 바뀌어요.</li>
       <li>연결 방식: 처음 연결할 때만 연결 정보를 암호화해서 ntfy.sh(무료 알림 서비스)로 주고받고, 그다음은 폰과 PC가 직접 연결돼요 (WebRTC). 마우스 움직임은 어떤 서버도 거치지 않아요.</li>
@@ -637,14 +643,20 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><th>Gesture</th><th>What it does</th></tr>
       <tr><td>Slide one finger</td><td>Move the pointer (faster swipes go farther)</td></tr>
       <tr><td>Tap with one finger</td><td>Left click (tap twice quickly = double-click)</td></tr>
-      <tr><td>Two fingers up/down</td><td>Scroll</td></tr>
+      <tr><td>Tap, then touch again and slide</td><td>Drag — move windows, select text, drag a YouTube progress bar (lift to drop)</td></tr>
+      <tr><td>Two fingers up/down/sideways</td><td>Scroll (flick to keep it gliding)</td></tr>
       <tr><td>Tap with two fingers</td><td>Right click</td></tr>
+      <tr><td>Spread / pinch two fingers</td><td>Zoom in / out (Ctrl+wheel — browsers, photos, Office)</td></tr>
+      <tr><td>Three fingers up / down</td><td>Task view (Win+Tab) / show desktop (Win+D)</td></tr>
+      <tr><td>Three fingers sideways</td><td>Switch apps — pick while sliding, lift to switch (Alt+Tab)</td></tr>
+      <tr><td>Tap with three fingers</td><td>Search (Win+S)</td></tr>
       <tr><td>⏪ ⏯ ⏩ ⛶</td><td>YouTube back 10 s · play/pause · forward 10 s · full screen (J · Space · L · F keys)</td></tr>
       <tr><td>🔉 🔊</td><td>Windows volume (hold to repeat)</td></tr>
       <tr><td>⌨ Type</td><td>Type text and send it to paste on the PC. Any language works. It overwrites the PC clipboard. On the sign-in screen it types key by key without using the clipboard.</td></tr>
     </table>
     <ul>
-      <li>Use ⚙︎ to change pointer speed, acceleration, scroll speed and scroll direction.</li>
+      <li>Use ⚙︎ to change pointer speed, acceleration, scroll speed and scroll direction, and to turn flick scrolling, dragging, zoom or three-finger swipes off one by one. With dragging on, a single tap clicks 0.2 s later (it waits for a second tap).</li>
+      <li>Dragging, zoom, sideways scrolling and three-finger swipes need PC app 1.5 or later. If the connection drops mid-drag, the PC lets go after 2 seconds.</li>
       <li>The connection drops when your phone screen turns off and resumes when it's back on.</li>
       <li>Once made, the link stays the same even after the PC reboots. It only changes when you use tray menu → Troubleshooting → <b>Make a new link</b>.</li>
       <li>How it connects: only for the first moment, connection details are encrypted and exchanged through ntfy.sh (a free notification service); after that your phone and PC connect directly (WebRTC). Mouse movements never pass through a server.</li>

@@ -14,6 +14,7 @@ MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
 MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x0008, 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x1000
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x0001, 0x0002
 KEYEVENTF_UNICODE = 0x0004
 VK_SHIFT, VK_MENU = 0x10, 0x12
@@ -21,9 +22,11 @@ VK_SHIFT, VK_MENU = 0x10, 0x12
 VK = {
     "space": 0x20, "j": 0x4A, "l": 0x4C, "f": 0x46,
     "volup": 0xAF, "voldown": 0xAE, "mute": 0xAD,
-    "enter": 0x0D, "backspace": 0x08, "esc": 0x1B,
+    "enter": 0x0D, "backspace": 0x08, "esc": 0x1B, "tab": 0x09,
 }
-EXTENDED = {0xAF, 0xAE, 0xAD}
+VK_LWIN = 0x5B
+EXTENDED = {0xAF, 0xAE, 0xAD, VK_LWIN}
+GESTURE_KEYS = {"tasks": (VK_LWIN, 0x09), "desktop": (VK_LWIN, 0x44), "search": (VK_LWIN, 0x53)}   # Win+Tab/D/S
 VK_CONTROL, VK_V = 0x11, 0x56
 
 ULONG_PTR = ctypes.c_size_t
@@ -146,12 +149,41 @@ class WinInjector:
         else:
             _send(_mouse(MOUSEEVENTF_LEFTDOWN), _mouse(MOUSEEVENTF_LEFTUP))
 
-    def wheel(self, dy):
-        _send(_mouse(MOUSEEVENTF_WHEEL, data=dy))
+    def wheel(self, dy, dx=0):
+        seq = []
+        if dy:
+            seq.append(_mouse(MOUSEEVENTF_WHEEL, data=dy))
+        if dx:
+            seq.append(_mouse(MOUSEEVENTF_HWHEEL, data=dx))       # 양수 = 오른쪽으로
+        if seq:
+            _send(*seq)
 
     def key(self, name):
+        if name == "stab":                                          # Shift+Tab (앱 고르기에서 뒤로)
+            _send(_key(VK_SHIFT), _key(0x09), _key(0x09, True), _key(VK_SHIFT, True))
+            return
         vk = VK[name]
         _send(_key(vk), _key(vk, True))
+
+    def gesture(self, name):
+        keys = GESTURE_KEYS[name]
+        _send(*[_key(k) for k in keys], *[_key(k, True) for k in reversed(keys)])
+
+    # 누른 채로: 왼쪽 버튼(탭앤드래그) / Alt(앱 고르기). 떼기가 막히면 False → 나중에 다시
+    def down(self, b):
+        return _send(_key(VK_MENU) if b == "alt" else _mouse(MOUSEEVENTF_LEFTDOWN)) == 1
+
+    def up(self, b):
+        return _send(_key(VK_MENU, True) if b == "alt" else _mouse(MOUSEEVENTF_LEFTUP)) == 1
+
+    def hold(self):
+        pass
+
+    def zoom(self, n):
+        """확대·축소 = Ctrl + 휠 (브라우저·사진·오피스·탐색기 공통). 한 번에 보내서 중간에 Ctrl이 안 풀림."""
+        step = 120 if n > 0 else -120
+        seq = [_key(VK_CONTROL)] + [_mouse(MOUSEEVENTF_WHEEL, data=step) for _ in range(abs(n))]
+        _send(*seq, _key(VK_CONTROL, True))
 
     def text(self, s):
         if set_clipboard(s):

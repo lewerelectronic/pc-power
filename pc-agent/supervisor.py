@@ -165,6 +165,7 @@ class Supervisor:
         self.sec_next = 0.0
         self.pin_times = []
         self._last_target = None
+        self.hold_targets = {}                # 누른 채로(왼쪽 버튼·Alt) → 그 누르기를 받은 도우미 (떼기도 거기로)
         self.board = BoardSync(self.url) if serial else None
         self.started = time.time()
         threading.Thread(target=self._input_writer, name="input-writer", daemon=True).start()
@@ -359,13 +360,29 @@ class Supervisor:
                 m = self.inq.get(timeout=0.5)
             except queue.Empty:
                 continue
+            t = m["t"]
+            if t in ("u", "h"):
+                # 떼기·누르는 중 신호는 누르기를 받은 도우미한테 (그사이 화면이 잠겨도 사용자 화면 버튼을 풀 수 있게)
+                if t == "u":
+                    tg = self.hold_targets.pop(m["b"], None)
+                    targets = [tg] if tg else []
+                else:
+                    targets = list({id(x): x for x in self.hold_targets.values()}.values())
+                for tg in targets:
+                    if tg.alive():
+                        tg.send(m)
+                continue
             target = self.route()
             if target is None:
                 if time.time() - self.dropped_at > 60:
                     self.dropped_at = time.time()
                     log.info("input dropped: screen is %s", self.screen())
                 continue
-            if target is self.sec and m["t"] == "txt":
+            if target is self.sec and t in ("d", "z", "g"):
+                continue                                  # 로그인 화면에선 끌기·확대·세 손가락 안 함
+            if t == "d":
+                self.hold_targets[m["b"]] = target
+            if target is self.sec and t == "txt":
                 now = time.time()
                 self.pin_times = [x for x in self.pin_times if now - x < 300]
                 if len(self.pin_times) >= 5:
