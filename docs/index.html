@@ -356,14 +356,14 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="m-touch">9. 폰 터치패드 (PC 마우스)</h2>
-    <p>보드 펌웨어 <b>2.4.0 이상</b>, PC 프로그램 <b>1.2 이상</b>이 필요해요.</p>
+    <p>보드 펌웨어 <b>2.4.0 이상</b>이 필요하고, PC 프로그램은 <b>1.4 이상</b>을 권해요 (로그인 전 연결·로그인 화면 조작은 1.4부터).</p>
     <p>침대에서 폰으로 PC 마우스를 움직이는 기능이에요. 유튜브 클릭·스크롤·재생 정도를 생각하면 돼요 (게임용은 아니에요). PC에 작은 프로그램을 설치해야 해요. 폰과 PC가 <b>다른 와이파이여도, 밖에서 모바일 데이터로도</b> 연결돼요.</p>
     <h3>9-1. 설치</h3>
     <ol>
       <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">PC 프로그램 다운로드</a> (PCRemoteTouchpad.exe, 윈도우 10/11)</li>
       <li>받은 파일을 실행해요. "Windows의 PC 보호" 창이 뜨면 <b>추가 정보 → 실행</b>을 눌러요. 서명이 없는 개인 제작 프로그램이라 뜨는 거예요. 백신이 막으면 예외로 허용해 주세요.</li>
-      <li>"설치할까요?"에 <b>예</b> → 이어서 뜨는 관리자 확인 창에서 <b>예</b>. 폰이 모바일 데이터로도 붙을 수 있게 방화벽에서 이 프로그램을 허용해요. 예전 버전이 실행 중이면 알아서 끄고 바꿔요.</li>
-      <li>화면 오른쪽 아래 트레이에 아이콘이 생기면 끝이에요. 다음부터는 윈도우에 로그인하면 알아서 실행돼요. 꺼 놨다면 시작 메뉴의 <b>PC 원격 터치패드</b>로 다시 켜요.</li>
+      <li>"설치할까요?"에 <b>예</b> → 이어서 뜨는 관리자 확인 창에서 <b>예</b>. 백그라운드 서비스로 설치돼서, PC가 켜지면 <b>로그인하기 전부터</b> 연결 준비가 되고 보드도 바로 링크를 받아요. 폰이 모바일 데이터로도 붙을 수 있게 방화벽에서도 허용해 둬요. 예전 버전을 쓰고 있었다면 폰 링크와 중계 키는 그대로 옮겨 오고, 실행 중인 예전 버전은 알아서 끄고 바꿔요.</li>
+      <li>화면 오른쪽 아래 트레이에 아이콘이 생기면 끝이에요. 트레이 아이콘은 상태를 보고 설정을 바꾸는 창구라서, 닫아도 터치패드는 계속 동작해요. 다시 보려면 시작 메뉴의 <b>PC 원격 터치패드</b>를 눌러요.</li>
     </ol>
     <h3>9-2. 쓰기</h3>
     <p>텔레그램에서 <b>🖱️ 마우스</b>를 누르고, 답장으로 온 링크를 열면 폰이 터치패드가 돼요. 위쪽에 초록 점과 함께 지연 시간(ms)이 보이면 연결된 거예요.</p>
@@ -375,14 +375,14 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><td>두 손가락 톡</td><td>오른쪽 클릭</td></tr>
       <tr><td>⏪ ⏯ ⏩ ⛶</td><td>유튜브 10초 뒤로·재생/정지·10초 앞으로·전체 화면 (J·Space·L·F 키)</td></tr>
       <tr><td>🔉 🔊</td><td>윈도우 볼륨 (누르고 있으면 계속)</td></tr>
-      <tr><td>⌨ 입력</td><td>글자를 써서 보내면 PC에 붙여 넣어져요. 한글도 돼요. PC 클립보드 내용은 덮어써요.</td></tr>
+      <tr><td>⌨ 입력</td><td>글자를 써서 보내면 PC에 붙여 넣어져요. 한글도 돼요. PC 클립보드 내용은 덮어써요. 로그인 화면에서는 클립보드를 쓰지 않고 한 글자씩 쳐요.</td></tr>
     </table>
     <ul>
       <li>⚙︎에서 커서 감도·가속·스크롤 속도·스크롤 방향을 바꿀 수 있어요.</li>
       <li>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.</li>
-      <li>링크는 한 번 만들어지면 PC를 재부팅해도 그대로예요. 트레이 메뉴의 <b>새 링크 만들기</b>를 눌렀을 때만 바뀌어요.</li>
+      <li>링크는 한 번 만들어지면 PC를 재부팅해도 그대로예요. 트레이 메뉴 → 문제 해결 → <b>새 링크 만들기</b>를 눌렀을 때만 바뀌어요.</li>
       <li>연결 방식: 처음 연결할 때만 연결 정보를 암호화해서 ntfy.sh(무료 알림 서비스)로 주고받고, 그다음은 폰과 PC가 직접 연결돼요 (WebRTC). 마우스 움직임은 어떤 서버도 거치지 않아요.</li>
-      <li>윈도우 잠금 화면, 관리자 권한 창(UAC 확인 창, 관리자로 실행한 프로그램)은 조작할 수 없어요.</li>
+      <li>관리자 확인 창(UAC)과 관리자로 실행한 프로그램은 보안 때문에 조작할 수 없어요. 로그인·잠금 화면은 9-3에서 켜 두면 조작할 수 있어요.</li>
       <li>텔레그램 안에서 열린 화면에서 제스처가 잘 안 먹으면 ⋮ → <b>브라우저에서 열기</b>로 크롬에서 열어요.</li>
     </ul>
     <h3>9-3. 홈 화면에 추가 (앱처럼 쓰기)</h3>
@@ -393,38 +393,46 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>PC에서 <b>새 링크 만들기</b>를 했다면 홈 화면 앱의 ⚙︎ → <b>링크 바꾸기</b>로 새 링크를 넣어요.</li>
       <li>PC가 켜지는 중일 때 아이콘을 먼저 눌러 둬도 돼요. 2~3분 동안 저절로 다시 시도해요.</li>
     </ul>
-    <p><b>원격으로 켜자마자 쓰려면</b>: 터치패드 프로그램은 윈도우에 <b>로그인해야</b> 실행돼요. 보드로 PC를 켜면 로그인 화면에서 멈추고, 그 화면은 터치패드로 조작할 수 없어요. 그래서 윈도우 자동 로그인을 켜 둬야 해요.</p>
+    <p><b>원격으로 켜자마자 쓰려면 (로그인 화면에서 PIN 입력)</b>: 보드로 PC를 켜면 윈도우 로그인 화면에서 멈춰요. 폰은 로그인 전에도 연결되지만, 로그인 화면을 폰으로 조작하려면 한 번 켜 둬야 해요.</p>
     <ol>
-      <li>설정 → 계정 → 로그인 옵션 → <b>보안 강화를 위해 Microsoft 계정에 Windows Hello 로그인만 허용</b>을 꺼요 (있을 때만).</li>
-      <li><b>Win + R</b> → <code>netplwiz</code> → <b>사용자 이름과 암호를 입력해야 이 컴퓨터를 사용할 수 있음</b> 체크를 해제하고 확인 → 암호 입력.</li>
+      <li>PC 트레이 아이콘 오른쪽 클릭 → <b>기능</b> → <b>로그인 화면에서도 조작 (PIN 입력)</b> → 확인 창 <b>예</b> → 관리자 확인 창 <b>예</b>.</li>
+      <li>로그인·잠금 화면일 때 폰을 열면 파란 안내가 떠요. 터치패드를 톡 하거나 ⏎를 눌러 PIN 칸을 띄워요.</li>
+      <li>⌨ 입력에 PIN을 넣고 <b>보내기</b>를 눌러요 (비밀번호면 ⏎도). 입력 칸은 ●●●●로 가려지고, 입력한 글자는 어디에도 저장되지 않아요.</li>
     </ol>
-    <p>자동 로그인을 켜면 전원만 켜도 바로 로그인돼요. 집에서 다른 사람이 PC를 만질 수 있다면 켜지 않는 게 좋아요.</p>
+    <ul>
+      <li>기본은 꺼져 있고, 켤 때만 관리자 확인을 거쳐요. 끄는 건 같은 메뉴에서 바로 돼요.</li>
+      <li>관리자 확인 창(UAC)은 켜 둬도 폰으로 누를 수 없어요. 폰에 안내가 떠요.</li>
+      <li>켜 두면 폰 링크를 가진 사람은 로그인 화면도 만질 수 있게 돼요 (PIN을 모르면 로그인은 못 해요). 링크가 샜다 싶으면 <b>새 링크 만들기</b>를 눌러요.</li>
+      <li>윈도우 자동 로그인(<b>Win + R</b> → <code>netplwiz</code>)으로도 되지만, 그러면 전원만 켜면 누구나 PC를 쓸 수 있어서 이 방법을 권해요.</li>
+    </ul>
     <h3>9-4. 중계 켜기 (5G 등에서 연결이 안 될 때)</h3>
     <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. <b>내 클라우드플레어 계정</b>을 쓰고, 한 번만 설정하면 돼요 (5분쯤). 직통이 되는 곳(집 와이파이 등)에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
     <p><b>조금 번거로운 대신 보안이 단단해요.</b> 남의 서버나 공용 중계를 같이 쓰지 않고 <b>내 계정·내 키</b>로만 돌아가요. 키는 내 PC에만 암호화돼서 저장되고, 터치패드 내용은 폰과 PC 사이에서 처음부터 끝까지 암호화돼 있어서 중계하는 클라우드플레어도 내용을 볼 수 없어요. 폰에는 1시간이 지나면 못 쓰는 출입증만 가요.</p>
     <p><b>요금</b>: 매달 1,000GB까지 무료예요. 터치패드는 하루 1시간씩 한 달을 써도 1GB가 안 돼요. 가입할 때 결제 수단(카드·페이팔) 등록을 요구할 수 있는데, 무료 사용량을 넘을 때만 요금이 나와요.</p>
     <ol>
       <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 이메일·비밀번호로 가입하고, 인증 메일의 링크를 눌러요. "도메인(웹사이트) 추가" 화면이 나오면 건너뛰어요.</li>
-      <li><b>키 만드는 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">이 링크</a>를 누르면 바로 <b>Create a TURN Server app</b> 화면이 열려요. (주소 중간의 긴 글자는 계정마다 달라서, 이 링크가 내 계정으로 알아서 바꿔 줘요. PC 트레이 메뉴의 <b>중계 키 만들기</b>도 같은 화면을 열어요.)<br>
+      <li><b>키 만드는 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">이 링크</a>를 누르면 바로 <b>Create a TURN Server app</b> 화면이 열려요. (주소 중간의 긴 글자는 계정마다 달라서, 이 링크가 내 계정으로 알아서 바꿔 줘요. PC 트레이 메뉴 → 중계 → <b>중계 키 만들기</b>도 같은 화면을 열어요.)<br>
         링크가 안 되면 직접 찾아가요: 왼쪽 메뉴 <b>Build</b> 아래의 <b>Realtime</b>을 눌러 펼침 → <b>TURN Server</b> → 오른쪽 위(처음이면 가운데)의 <b>Create</b>. 계정 고르는 화면이 나오면 내 계정을 골라요. 같은 메뉴의 RealtimeKit, Serverless SFU, MoQ Relay는 다른 기능이라 건드리지 않아요.</li>
       <li><b>키 만들기</b>: Name에 아무 이름(예: pc-touchpad)을 넣고 만들기. 화면에 <b>Turn Token ID</b>(영문·숫자 32자)와 <b>API Token</b>(64자)이 나와요. API Token은 이때 한 번만 보여 줘요.</li>
       <li><b>복사</b>: 그 화면에서 <b>Ctrl+A → Ctrl+C</b>로 통째로 복사해요. 또는 메모장에 Turn Token ID와 API Token을 띄어서 한 줄로 적고, 그 줄을 복사해도 돼요.</li>
-      <li><b>붙여넣기</b>: PC 오른쪽 아래 트레이 아이콘을 오른쪽 클릭 → <b>중계 키 붙여넣기</b>. "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이 아이콘에 마우스를 올리면 "중계: 켜짐"이 보여요.</li>
+      <li><b>붙여넣기</b>: PC 오른쪽 아래 트레이 아이콘을 오른쪽 클릭 → <b>중계</b> → <b>중계 키 붙여넣기</b>. "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이 아이콘에 마우스를 올리면 "중계: 켜짐"이 보여요.</li>
     </ol>
     <ul>
       <li>연결되면 터치패드 위쪽 지연 시간 옆에 <b>직통</b> 또는 <b>중계</b>가 표시돼요.</li>
-      <li>키는 이 PC에만 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
+      <li>키는 이 PC에서 관리자만 열 수 있는 폴더에 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
       <li>"TURN 키가 맞지 않아요"가 뜨면: 키 ID와 토큰이 잘리지 않고 다 복사됐는지 확인해요. API Token을 잃어버렸거나 남에게 보였다면, TURN Server 화면에서 그 키를 지우고 새로 만들어 다시 붙여 넣어요.</li>
       <li><b>사용량 보기</b>: 클라우드플레어 Realtime → TURN Server → 내 키 이름을 누르면 <b>Egress</b>(요금 기준)·<b>Ingress</b>(무료) 그래프가 보여요. 잠깐 써 보면 수백 KB 수준이에요.</li>
-      <li>끄려면 트레이 → <b>중계 끄기</b>.</li>
+      <li>끄려면 트레이 → 중계 → <b>중계 끄기</b>.</li>
     </ul>
     <h3>9-5. 안 될 때</h3>
     <table>
       <tr><th>증상</th><th>확인할 것</th></tr>
-      <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>트레이 아이콘이 있는지 확인해요. 없으면 시작 메뉴에서 <b>PC 원격 터치패드</b>를 켜요. 방금 켰다면 10초쯤 뒤에 다시 눌러요.</td></tr>
-      <tr><td>"PC가 응답하지 않아요"</td><td>PC와 PC 프로그램이 켜져 있는지 확인해요 (원격으로 켰다면 윈도우 로그인까지 됐는지, 9-3). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
-      <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>중계 켜기(9-4)</b>를 하면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계 서버를 쓰지 않는 구조라 이런 네트워크에선 안 될 수 있어요.</td></tr>
+      <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>PC가 켜져 있는지 확인해요. 트레이 메뉴 위쪽에 "서비스: 켜짐"이 보여야 해요. "서비스에 연결이 안 돼요"면 PC 프로그램을 다시 설치해요. 방금 켰다면 1분쯤 뒤에 다시 눌러요.</td></tr>
+      <tr><td>"PC가 응답하지 않아요"</td><td>PC가 켜져 있는지 확인해요 (원격으로 켰다면 1~2분 기다려요. 로그인 전에도 연결돼요). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
+      <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>중계 켜기(9-4)</b>를 하면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → 문제 해결 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사·학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계를 켜 두면 이런 네트워크에서도 대부분 돼요.</td></tr>
       <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
+      <tr><td>폰에 "PC가 로그인 화면이에요"</td><td>로그인하면 조작돼요. 폰으로 로그인하려면 9-3의 <b>로그인 화면에서도 조작</b>을 켜요.</td></tr>
+      <tr><td>폰에 "관리자 확인 창은…"</td><td>UAC 창은 보안 때문에 폰으로 못 눌러요. PC에서 직접 누르거나 원격 접속 프로그램으로 눌러요.</td></tr>
       <tr><td>트레이: "보드: USB에서 못 찾음"</td><td>보드가 PC USB에 꽂혀 있는지 확인해요.</td></tr>
       <tr><td>트레이: "설정 페이지가 사용 중"</td><td>이 설정 페이지를 닫으면 자동으로 다시 알려요.</td></tr>
       <tr><td>트레이: "펌웨어 업데이트 필요"</td><td>설정 탭에서 펌웨어를 업데이트해요 (2.4.0 이상).</td></tr>
@@ -432,9 +440,10 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </table>
     <h3>9-6. 보안·제거</h3>
     <ul>
-      <li>링크에는 PC 프로그램이 처음 만든 비밀값이 들어 있고, PC에 저장돼서 재부팅해도 그대로예요. 링크는 등록된 텔레그램 계정에만 보내지고, 폰에서 한 번 열면 주소창에서 지우고 폰(브라우저·홈 화면 앱)에만 기억해 둬요. 링크가 있으면 PC가 켜져 있는 동안 어디서든 마우스를 움직일 수 있으니 다른 사람에게 보내지 마세요. 걱정되면 트레이 메뉴 → <b>새 링크 만들기</b>로 예전 링크를 바로 끊어요.</li>
+      <li>링크에는 PC 프로그램이 처음 만든 비밀값이 들어 있고, PC에 저장돼서 재부팅해도 그대로예요. 링크는 등록된 텔레그램 계정에만 보내지고, 폰에서 한 번 열면 주소창에서 지우고 폰(브라우저·홈 화면 앱)에만 기억해 둬요. 링크가 있으면 PC가 켜져 있는 동안 어디서든 마우스를 움직일 수 있으니 다른 사람에게 보내지 마세요. 걱정되면 트레이 메뉴 → 문제 해결 → <b>새 링크 만들기</b>로 예전 링크를 바로 끊어요.</li>
+      <li>PC 프로그램은 역할을 나눠서 돌아요. 인터넷을 다루는 부분은 가장 낮은 권한으로, 마우스·키 입력은 로그인한 사용자 권한으로 돌고, 관리 서비스는 인터넷을 쓰지 않아요. 로그인 화면 입력(켰을 때만)은 로그인·잠금 화면일 때만 들어가요. 링크 비밀값과 중계 키는 관리자만 열 수 있는 폴더에 저장돼요.</li>
       <li>연결 정보는 링크의 비밀값으로 암호화(AES-GCM)해서 주고받아서 ntfy.sh도 내용을 볼 수 없어요. 직통 연결은 WebRTC 기본 암호화(DTLS)로 보호돼요.</li>
-      <li>제거: 트레이 아이콘 → <b>제거</b> (자동 실행·시작 메뉴·설치 폴더를 지워요. 예전 버전이 만든 방화벽 규칙이 있으면 같이 지워요).</li>
+      <li>제거: 트레이 아이콘 → <b>제거</b> → 관리자 확인 창 <b>예</b> (서비스·프로그램·저장된 링크와 중계 키·방화벽 규칙·자동 실행을 지워요).</li>
     </ul>
 
     <h2 id="m-trouble">10. 문제 해결</h2>
@@ -467,8 +476,6 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li><b>텔레그램으로 업데이트</b>: <b>🔄 업데이트</b> 버튼(또는 <b>/update</b>)을 누르면 새 펌웨어가 있는지 확인하고, 확인 버튼을 누르면 바로 설치해요. 1분쯤 원격 켜기가 안 되고, 새 펌웨어가 5분 안에 텔레그램에 연결되지 않으면 이전 버전으로 돌아와요.</li>
       <li><b>자동 업데이트는 없어요</b>: 잘 돌아가는 보드가 예상치 못하게 바뀌지 않도록, 펌웨어는 직접 업데이트할 때만 바뀌어요. 버전 뒤에 <b>(stable)</b>이 붙은 건 검증된 빌드예요. 잘 돌아가고 있으면 그대로 써도 돼요.</li>
       <li><b>실험 버전 받기</b>: 설정 탭 펌웨어 카드의 스위치를 켜면 🔄 업데이트·USB 설치·PC 프로그램 다운로드가 테스트 중인 실험 버전까지 포함해요. 실험 버전은 버전 뒤에 <b>(실험)</b>이 붙어요. 끄면 다음 안정 버전부터 받아요 (이미 설치된 실험 버전은 그대로). 실험 채널을 모르는 예전 펌웨어(2.3.x)는 실험 버전을 한 번 USB로 설치해야 해요.</li>
-      <li><b>PC 프로그램 1.4 실험판: 로그인 화면에서도 조작</b>: PC 트레이 메뉴 → <b>기능</b> → <b>로그인 화면에서도 조작 (PIN 입력)</b>을 켜면(관리자 확인 창이 떠요), 로그인·잠금 화면에서도 폰으로 마우스를 움직이고 ⌨ 입력으로 PIN·비밀번호를 넣어 로그인할 수 있어요. 기본은 꺼져 있어요. 입력한 글자는 어디에도 저장되지 않고, 관리자 확인(UAC) 창은 보안 때문에 계속 폰으로 누를 수 없어요. 폰 링크를 가진 사람은 로그인 화면도 만질 수 있게 되니, 링크가 샜다 싶으면 <b>새 링크 만들기</b>를 눌러 주세요.</li>
-      <li><b>PC 프로그램 1.3 실험판 (서비스 방식)</b>: 백그라운드 서비스로 설치돼서, PC가 켜지면 로그인 전부터 연결 준비가 되고 보드도 바로 링크를 받아요. 설치할 때 관리자 확인 창이 한 번 떠요. 인터넷을 다루는 부분은 가장 낮은 권한으로, 마우스·키 입력은 로그인한 사용자 권한으로 따로 돌아요. 로그인 화면 조작은 1.4부터 따로 켤 수 있어요. 폰 링크는 예전 것 그대로예요. 안정 버전으로 돌아가려면 트레이 메뉴 → <b>제거</b>를 먼저 한 다음 안정 버전을 설치해 주세요.</li>
       <li><b>USB로 업데이트</b>: 설정 탭 → 펌웨어 설치·업데이트. 이미 연결돼 있으면 "업데이트 준비"를 먼저 눌러요. "기기 지우기"는 체크하지 마세요. 설정은 그대로 남아요.</li>
       <li><b>다른 휴대폰으로 바꾸기</b>: 3단계 등록 QR을 다시 만들어 새 휴대폰으로 찍으면 돼요.</li>
       <li><b>이사·공유기 변경</b>: 1단계에서 새 와이파이로 연결하면 돼요.</li>
@@ -615,14 +622,14 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="e-touch">9. Phone touchpad (PC mouse)</h2>
-    <p>Requires board firmware <b>2.4.0 or later</b> and PC app <b>1.2 or later</b>.</p>
+    <p>Requires board firmware <b>2.4.0 or later</b>. PC app <b>1.4 or later</b> is recommended (connecting before sign-in and controlling the sign-in screen start with 1.4).</p>
     <p>Move the PC's mouse from your phone while you're in bed — think YouTube-level clicking, scrolling and playback (not for gaming). It needs a small program on the PC. It works <b>even on a different Wi-Fi, or outside on mobile data</b>.</p>
     <h3>9-1. Install</h3>
     <ol>
       <li><a class="agentDl" href="https://github.com/lewerelectronic/pc-power/releases/latest/download/PCRemoteTouchpad.exe">Download the PC app</a> (PCRemoteTouchpad.exe, Windows 10/11)</li>
       <li>Run the downloaded file. If "Windows protected your PC" appears, click <b>More info → Run anyway</b>. It appears because this is an unsigned, self-made program. If your antivirus blocks it, allow it as an exception.</li>
-      <li>Answer <b>Yes</b> to "Install?", then <b>Yes</b> in the administrator prompt. This allows the app through the firewall so your phone can connect on mobile data too. If an older version is running, it's closed and replaced automatically.</li>
-      <li>When an icon appears in the tray at the bottom right, you're done. From then on it starts when you sign in to Windows. If you quit it, start <b>PC Remote Touchpad</b> from the Start menu.</li>
+      <li>Answer <b>Yes</b> to "Install?", then <b>Yes</b> in the administrator prompt. It installs as a background service, so as soon as the PC is on it's ready to connect, <b>even before sign-in</b>, and the board gets the link right away. It's also allowed through the firewall so your phone can connect on mobile data. If you used an older version, your phone link and relay key carry over, and a running older version is closed and replaced automatically.</li>
+      <li>When an icon appears in the tray at the bottom right, you're done. The tray icon is just for status and settings, so the touchpad keeps working even if you close it. To bring it back, start <b>PC Remote Touchpad</b> from the Start menu.</li>
     </ol>
     <h3>9-2. Use</h3>
     <p>Tap <b>🖱️ Mouse</b> in Telegram and open the link in the reply. Your phone becomes a touchpad. A green dot with a latency (ms) at the top means it's connected.</p>
@@ -634,14 +641,14 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <tr><td>Tap with two fingers</td><td>Right click</td></tr>
       <tr><td>⏪ ⏯ ⏩ ⛶</td><td>YouTube back 10 s · play/pause · forward 10 s · full screen (J · Space · L · F keys)</td></tr>
       <tr><td>🔉 🔊</td><td>Windows volume (hold to repeat)</td></tr>
-      <tr><td>⌨ Type</td><td>Type text and send it to paste on the PC. Any language works. It overwrites the PC clipboard.</td></tr>
+      <tr><td>⌨ Type</td><td>Type text and send it to paste on the PC. Any language works. It overwrites the PC clipboard. On the sign-in screen it types key by key without using the clipboard.</td></tr>
     </table>
     <ul>
       <li>Use ⚙︎ to change pointer speed, acceleration, scroll speed and scroll direction.</li>
       <li>The connection drops when your phone screen turns off and resumes when it's back on.</li>
-      <li>Once made, the link stays the same even after the PC reboots. It only changes when you use <b>Make a new link</b> in the tray menu.</li>
+      <li>Once made, the link stays the same even after the PC reboots. It only changes when you use tray menu → Troubleshooting → <b>Make a new link</b>.</li>
       <li>How it connects: only for the first moment, connection details are encrypted and exchanged through ntfy.sh (a free notification service); after that your phone and PC connect directly (WebRTC). Mouse movements never pass through a server.</li>
-      <li>The Windows lock screen and admin windows (UAC prompts, programs run as administrator) can't be controlled.</li>
+      <li>Admin prompts (UAC) and programs run as administrator can't be controlled, for security. The sign-in and lock screen can be controlled once you turn it on in 9-3.</li>
       <li>If gestures don't work well inside Telegram's browser, use ⋮ → <b>Open in browser</b> to open it in Chrome.</li>
     </ul>
     <h3>9-3. Add to Home Screen (use it like an app)</h3>
@@ -652,38 +659,46 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>If you used <b>Make a new link</b> on the PC, put the new link in with ⚙︎ → <b>Change link</b> in the home-screen app.</li>
       <li>You can tap the icon while the PC is still starting; it keeps retrying for 2–3 minutes.</li>
     </ul>
-    <p><b>To use it right after a remote power-on</b>: the PC app starts when you <b>sign in</b> to Windows. When the board turns the PC on, it stops at the sign-in screen, which the touchpad can't control. So turn on Windows automatic sign-in.</p>
+    <p><b>To use it right after a remote power-on (enter your PIN on the sign-in screen)</b>: when the board turns the PC on, it stops at the Windows sign-in screen. Your phone connects even before sign-in, but to control the sign-in screen from the phone, turn it on once.</p>
     <ol>
-      <li>Settings → Accounts → Sign-in options → turn off <b>For improved security, only allow Windows Hello sign-in for Microsoft accounts</b> (if present).</li>
-      <li><b>Win + R</b> → <code>netplwiz</code> → untick <b>Users must enter a user name and password to use this computer</b> → OK → enter your password.</li>
+      <li>Right-click the PC tray icon → <b>Features</b> → <b>Control the sign-in screen too (PIN)</b> → <b>Yes</b> in the confirmation → <b>Yes</b> in the administrator prompt.</li>
+      <li>When the PC is on the sign-in or lock screen, a blue notice appears on the phone. Tap the touchpad or press ⏎ to show the PIN box.</li>
+      <li>Enter your PIN in ⌨ Type and tap <b>Send</b> (press ⏎ too for a password). The box is masked (●●●●) and what you type is never stored.</li>
     </ol>
-    <p>With automatic sign-in, just powering on signs you in. If other people can touch your PC at home, it's better not to turn it on.</p>
+    <ul>
+      <li>It's off by default and needs administrator approval only to turn on. You can turn it off from the same menu.</li>
+      <li>Admin prompts (UAC) still can't be clicked from the phone even when it's on. The phone shows a notice.</li>
+      <li>When it's on, anyone with your phone link could also use the sign-in screen (they still need your PIN to sign in). If you think the link leaked, use <b>Make a new link</b>.</li>
+      <li>Windows automatic sign-in (<b>Win + R</b> → <code>netplwiz</code>) also works, but then anyone can use the PC just by powering it on, so this method is recommended.</li>
+    </ul>
     <h3>9-4. Turn on the relay (if it won't connect on 5G etc.)</h3>
     <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses <b>your own Cloudflare account</b> and is a one-time setup (about 5 minutes). Where a direct connection works (e.g. home Wi-Fi) it still connects directly; the relay is only used when direct fails.</p>
     <p><b>A bit more setup, but solid security.</b> No shared or third-party relay: it runs only on <b>your own account and key</b>. The key is stored encrypted only on your PC, and the touchpad data is encrypted end to end between your phone and PC, so even Cloudflare, which relays it, can't read it. Your phone only gets a pass that stops working after an hour.</p>
     <p><b>Cost</b>: the first 1,000 GB each month are free. The touchpad uses under 1 GB a month even at an hour a day. Cloudflare may ask for a payment method (card or PayPal) when you sign up; you're only charged beyond the free allowance.</p>
     <ol>
       <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with your email and a password, then click the link in the verification email. If it asks you to add a domain (website), skip it.</li>
-      <li><b>Open the key creation page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">this link</a> to go straight to <b>Create a TURN Server app</b>. (The long part in the middle of the address differs per account; this link fills in yours. The PC tray menu's <b>Create a relay key</b> opens the same page.)<br>
+      <li><b>Open the key creation page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">this link</a> to go straight to <b>Create a TURN Server app</b>. (The long part in the middle of the address differs per account; this link fills in yours. PC tray menu → Relay → <b>Create a relay key</b> opens the same page.)<br>
         If the link doesn't work, go there yourself: left menu, under <b>Build</b>, click <b>Realtime</b> to expand it → <b>TURN Server</b> → <b>Create</b> at the top right (or in the middle the first time). If it asks you to pick an account, pick yours. RealtimeKit, Serverless SFU and MoQ Relay in the same menu are different features; leave them alone.</li>
       <li><b>Create a key</b>: enter any Name (e.g. pc-touchpad) and create. The page shows a <b>Turn Token ID</b> (32 letters/digits) and an <b>API Token</b> (64). The API Token is shown only this once.</li>
       <li><b>Copy</b>: on that page press <b>Ctrl+A → Ctrl+C</b> to copy everything. Or write the Turn Token ID and API Token on one line in Notepad, separated by a space, and copy that line.</li>
-      <li><b>Paste</b>: right-click the tray icon at the bottom right of the PC → <b>Paste relay key</b>. When "Relay is on ✅" appears, you're done. Hovering over the tray icon shows "Relay: on".</li>
+      <li><b>Paste</b>: right-click the tray icon at the bottom right of the PC → <b>Relay</b> → <b>Paste relay key</b>. When "Relay is on ✅" appears, you're done. Hovering over the tray icon shows "Relay: on".</li>
     </ol>
     <ul>
       <li>Once connected, <b>direct</b> or <b>relay</b> appears next to the latency at the top of the touchpad.</li>
-      <li>The key is stored only on this PC, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
+      <li>The key is stored on this PC in a folder only administrators can open, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
       <li>If "The TURN key didn't work" appears: check that the key ID and token were copied in full. If you lost the API Token or someone else saw it, delete that key on the TURN Server page, create a new one and paste again.</li>
       <li><b>Check usage</b>: Cloudflare Realtime → TURN Server → click your key's name to see <b>Egress</b> (billed) and <b>Ingress</b> (free) graphs. A short session is a few hundred KB.</li>
-      <li>To turn it off: tray → <b>Turn relay off</b>.</li>
+      <li>To turn it off: tray → Relay → <b>Turn relay off</b>.</li>
     </ul>
     <h3>9-5. Troubleshooting</h3>
     <table>
       <tr><th>Symptom</th><th>What to check</th></tr>
-      <tr><td>"The PC app isn't running"</td><td>Check for the tray icon. If it's missing, start <b>PC Remote Touchpad</b> from the Start menu. If you just started it, try again in about 10 seconds.</td></tr>
-      <tr><td>"Your PC isn't answering"</td><td>Make sure the PC and the PC app are running (after a remote power-on, check that Windows signed in, 9-3). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
-      <tr><td>"Found your PC, but couldn't connect"</td><td><b>Turning on the relay (9-4)</b> fixes most cases. Before that, use PC tray menu → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. Since no relay server is used, it may not work on such networks.</td></tr>
+      <tr><td>"The PC app isn't running"</td><td>Make sure the PC is on. The top of the tray menu should show "Service: on". If it says "Can't reach the service", reinstall the PC app. If you just turned it on, try again in about a minute.</td></tr>
+      <tr><td>"Your PC isn't answering"</td><td>Make sure the PC is on (after a remote power-on, wait 1–2 minutes; it connects even before sign-in). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
+      <tr><td>"Found your PC, but couldn't connect"</td><td><b>Turning on the relay (9-4)</b> fixes most cases. Before that, use PC tray menu → Troubleshooting → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. With the relay on, most such networks work too.</td></tr>
       <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
+      <tr><td>Phone says "Your PC is on the sign-in screen"</td><td>It works after you sign in. To sign in from the phone, turn on <b>Control the sign-in screen too</b> in 9-3.</td></tr>
+      <tr><td>Phone says "Admin prompts (UAC) can't be clicked…"</td><td>UAC prompts can't be clicked from the phone, for security. Click it on the PC or through a remote desktop app.</td></tr>
       <tr><td>Tray: "Board: not found on USB"</td><td>Check that the board is plugged into the PC's USB.</td></tr>
       <tr><td>Tray: "settings page is using it"</td><td>Close this settings page and it retries automatically.</td></tr>
       <tr><td>Tray: "firmware update needed"</td><td>Update the firmware from the Settings tab (2.4.0 or later).</td></tr>
@@ -691,9 +706,10 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </table>
     <h3>9-6. Security and removal</h3>
     <ul>
-      <li>The link contains a secret the PC app made once and saved, so it stays the same after reboots. It's only sent to the registered Telegram account, and once opened on your phone it's removed from the address bar and remembered only on the phone (browser or home-screen app). Anyone with the link can move your mouse from anywhere while the PC is on, so don't share it. If you're worried, use tray menu → <b>Make a new link</b> to cut off old links right away.</li>
+      <li>The link contains a secret the PC app made once and saved, so it stays the same after reboots. It's only sent to the registered Telegram account, and once opened on your phone it's removed from the address bar and remembered only on the phone (browser or home-screen app). Anyone with the link can move your mouse from anywhere while the PC is on, so don't share it. If you're worried, use tray menu → Troubleshooting → <b>Make a new link</b> to cut off old links right away.</li>
+      <li>The PC app runs in separate parts: the part that handles the internet runs with the lowest privileges, mouse/keyboard input runs with the signed-in user's privileges, and the managing service doesn't use the internet. Sign-in screen input (only when turned on) goes in only on the sign-in or lock screen. The link secret and relay key are stored in a folder only administrators can open.</li>
       <li>Connection details are encrypted (AES-GCM) with the link's secret, so ntfy.sh can't read them. The direct connection is protected by WebRTC's built-in encryption (DTLS).</li>
-      <li>To remove it: tray icon → <b>Uninstall</b> (removes autostart, the Start menu entry and the install folder, plus the firewall rule made by older versions, if any).</li>
+      <li>To remove it: tray icon → <b>Uninstall</b> → <b>Yes</b> in the administrator prompt (removes the service, the program, the saved link and relay key, the firewall rule and autostart).</li>
     </ul>
 
     <h2 id="e-trouble">10. Troubleshooting</h2>
@@ -726,8 +742,6 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li><b>Update from Telegram</b>: tap <b>🔄 Update</b> (or send <b>/update</b>) to check for new firmware, then tap confirm to install it right away. Remote power-on is unavailable for about a minute, and if the new firmware can't reach Telegram within 5 minutes it rolls back.</li>
       <li><b>No auto-update</b>: so a working module never changes unexpectedly, firmware only changes when you update it yourself. <b>(stable)</b> after a version marks a verified build; if yours works fine, you can keep using it.</li>
       <li><b>Get experimental versions</b>: turn on the switch in the firmware card on the Settings tab, and 🔄 Update, USB install and the PC app download include experimental builds under test. They show <b>(experimental)</b> after the version. Turn it off to wait for the next stable release (an installed experimental build stays). Older firmware (2.3.x) doesn't know the experimental channel, so install an experimental build over USB once.</li>
-      <li><b>PC app 1.4 experimental: control the sign-in screen too</b>: in the PC tray menu, turn on <b>Features</b> → <b>Control the sign-in screen too (PIN)</b> (an administrator prompt appears). You can then move the mouse on the sign-in and lock screen and enter your PIN or password with ⌨ Type to sign in. It's off by default. What you type is never stored, and admin prompts (UAC) still can't be clicked from the phone, for security. Anyone with your phone link could also use the sign-in screen, so if you think it leaked, use <b>Make new link</b>.</li>
-      <li><b>PC app 1.3 experimental (service mode)</b>: it installs as a background service, so it's ready to connect as soon as the PC is on, even before sign-in, and the module gets the link right away. An administrator prompt appears once when installing. The part that handles the internet runs with the lowest privileges, and mouse/keyboard input runs separately with the signed-in user's privileges. Controlling the sign-in screen can be turned on separately from 1.4. Your phone link stays the same. To go back to the stable version, use the tray menu → <b>Uninstall</b> first, then install the stable version.</li>
       <li><b>Update over USB</b>: Settings tab → Install / update firmware. If connected, click "Prepare update" first. Don't tick "Erase device"; your settings stay.</li>
       <li><b>New phone</b>: create a new registration QR in step 3 and scan it with the new phone.</li>
       <li><b>Moving or new router</b>: connect to the new Wi-Fi in step 1.</li>
