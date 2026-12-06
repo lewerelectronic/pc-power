@@ -128,7 +128,7 @@ def main():
     print(f"cursor {before} -> {after}")
     with open(os.path.join(store.log_dir(), "service.log"), encoding="utf-8", errors="replace") as f:
         slog = f.read()
-    check("inputs forwarded to helper" in slog, "service forwarded the phone's moves to the input helper")
+    check("input now goes to input" in slog and "inputs forwarded:" in slog, "service forwarded the phone's moves to the input helper")
     check("first input received" in slog, "input helper received them")
     check("SendInput blocked" not in slog, "SendInput accepted the moves (not blocked)")
     if before and after:
@@ -164,7 +164,7 @@ def main():
         slog = f.read()
     check(r == 0, "fake phone connects while the PC is locked")
     check("secure: inputs on the sign-in screen" in slog, "moves injected on the lock screen by the sign-in helper")
-    check("now to secure" in slog, "service routed them to the sign-in helper")
+    check("input now goes to secure" in slog, "service routed them to the sign-in helper")
     print("\n".join(l for l in slog.splitlines() if "secure" in l or "input state" in l or "screen" in l)[-3000:])
 
     nu = ctlpipe.call({"c": "newlink"})

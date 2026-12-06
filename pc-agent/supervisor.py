@@ -164,6 +164,7 @@ class Supervisor:
         self.sec_fail = 0
         self.sec_next = 0.0
         self.pin_times = []
+        self._last_target = None
         self.board = BoardSync(self.url) if serial else None
         self.started = time.time()
         threading.Thread(target=self._input_writer, name="input-writer", daemon=True).start()
@@ -371,6 +372,9 @@ class Supervisor:
                     log.warning("sign-in screen: text limit reached (5 per 5 min), dropped")
                     continue
                 self.pin_times.append(now)
+            if target is not self._last_target:
+                self._last_target = target
+                log.info("input now goes to %s", target.name)
             if target.send(m):
                 self.fwd_count += 1
                 if self.fwd_count in (1, 100, 1000) or self.fwd_count % 10000 == 0:
