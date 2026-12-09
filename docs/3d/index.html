@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PC 원격 전원 v0.2 3D</title>
+<meta property="og:title" content="PC 원격 전원 v0.2 프로토 기판 3D">
+<meta property="og:description" content="밖에서 PC를 켜는 ESP32-C3 장치. 20×44mm 완조립 기판을 3D로 돌려 보세요.">
+<meta property="og:image" content="https://lewerelectronic.github.io/pc-power/3d/og.jpg">
+<meta property="og:url" content="https://lewerelectronic.github.io/pc-power/3d/">
+<meta name="twitter:card" content="summary_large_image">
+<script>if (/[?&]embed\b/.test(location.search)) document.documentElement.classList.add('embed');</script>
 <meta name="claude:search" content="PC 원격 전원 장치 v0.2 기판을 JLC에서 조립해 받았을 때의 모습을 3D로 돌려 보는 페이지. 손가락이나 마우스로 돌리고 확대하며 앞면, 뒷면, 옆모습과 부품 이름표를 볼 수 있다. 초록 기판 위 ESP32-C3 모듈, USB-C, BOOT 버튼, 암 핀헤더, 외장 안테나가 보인다. PCB 3D 뷰어, 조립 미리보기.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -19,6 +25,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
 .band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
 h1{font-size:clamp(26px,4vw,40px);line-height:1.08;margin:0 0 8px;text-wrap:balance;font-weight:700}
+.embed body{background:transparent}.embed .head{display:none}.embed .band{padding:10px 0}.embed .stage{height:clamp(340px,72vw,560px)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -40,8 +47,8 @@ h1{font-size:clamp(26px,4vw,40px);line-height:1.08;margin:0 0 8px;text-wrap:bala
 </style>
 <header class="band head" style="padding-bottom:12px">
   <p style="margin:0 0 10px;font-size:14px"><a href="../" style="color:var(--accent);font-weight:600;text-decoration:none">PC 원격 전원 홈으로</a></p>
-  <h1>JLC에서 조립돼 오면 이렇게 생겨</h1>
-  <p>20×44mm 기판 하나에 부품이 다 붙어서 와. 손가락으로 돌리고, 두 손가락으로 확대해 봐.</p>
+  <h1>v0.2 프로토 기판, 이렇게 생겼어요</h1>
+  <p>20×44mm 기판에 부품이 모두 붙은 모습이에요. 끌어서 돌리고, 두 손가락이나 휠로 확대해 보세요.</p>
 </header>
 <main class="band" style="padding-top:0">
   <div class="stage" id="stage"><div id="status">3D 불러오는 중…</div></div>
@@ -53,7 +60,7 @@ h1{font-size:clamp(26px,4vw,40px);line-height:1.08;margin:0 0 8px;text-wrap:bala
     <button id="t-lbl" aria-pressed="true">이름표</button>
     <button id="t-ant" aria-pressed="true">안테나</button>
   </div>
-  <p class="hint">모듈은 Espressif 3D 모델을 그대로 썼고, 나머지 부품은 크기만 맞춘 단순한 모양이야. 안테나와 케이블은 예시로 그린 거야.</p>
+  <p class="hint">모듈은 Espressif 3D 모델을 그대로 썼고, 나머지 부품은 크기만 맞춘 단순한 모양이에요. 안테나와 케이블은 예시로 그렸어요.</p>
 </main>
 
 <style>
@@ -66,12 +73,12 @@ h2{font-size:22px;margin:0 0 14px}
 <section class="band" style="padding-top:8px">
   <h2>보이는 부품</h2>
   <ul class="parts">
-    <li><b>ESP32-C3 모듈</b><span>위쪽 대부분을 차지하는 금속 덮개. 와이파이 칩과 메모리가 이 안에 있어.</span></li>
-    <li><b>안테나 단자 (U.FL)</b><span>모듈 왼쪽 아래 모서리의 작은 동그란 단자. 안테나 케이블을 위에서 똑바로 눌러 꽂아.</span></li>
-    <li><b>USB-C</b><span>아래쪽 끝. 데이터 케이블로 PC 뒤 USB 포트에 연결해.</span></li>
-    <li><b>J2 수 핀헤더</b><span>오른쪽 아래 금색 핀 두 개. 암-암 점퍼선으로 Y잭에 이어. 네모 패드 쪽이 +야.</span></li>
-    <li><b>BOOT 버튼</b><span>왼쪽 가운데. USB 설정 잠금을 풀 때 3초 누르는 버튼이야.</span></li>
-    <li><b>상태 LED</b><span>모듈 바로 아래 작은 부품 줄 가운데쯤에 있는 빨간 LED야.</span></li>
+    <li><b>ESP32-C3 모듈</b><span>위쪽 대부분을 차지하는 금속 덮개예요. 와이파이 칩과 메모리가 이 안에 있어요.</span></li>
+    <li><b>안테나 단자 (U.FL)</b><span>모듈 왼쪽 아래 모서리의 작은 동그란 단자예요. 안테나 케이블을 위에서 똑바로 눌러 꽂아요.</span></li>
+    <li><b>USB-C</b><span>아래쪽 끝이에요. 데이터 케이블로 PC 뒤 USB 포트에 연결해요.</span></li>
+    <li><b>J2 수 핀헤더</b><span>오른쪽 아래 금색 핀 두 개예요. 암-암 점퍼선으로 Y잭에 이어요. 네모 패드 쪽이 +예요.</span></li>
+    <li><b>BOOT 버튼</b><span>왼쪽 가운데예요. USB 설정 잠금을 풀 때 3초 누르는 버튼이에요.</span></li>
+    <li><b>상태 LED</b><span>모듈 바로 아래 작은 부품 줄 가운데쯤에 있는 빨간 LED예요.</span></li>
   </ul>
 </section>
 
@@ -80,7 +87,7 @@ h2{font-size:22px;margin:0 0 14px}
 <script>
 {
 const stage = document.getElementById('stage'), status = document.getElementById('status');
-if (!window.THREE) { status.textContent = '3D 라이브러리를 불러오지 못했어. 새로고침해 줘.'; throw new Error('three'); }
+if (!window.THREE) { status.textContent = '3D 라이브러리를 불러오지 못했어요. 새로고침해 주세요.'; throw new Error('three'); }
 const T = THREE;
 const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -253,7 +260,7 @@ fetch('module.json').then(r => r.json()).then(d => {
   const f = box(ant, 34, 9, 0.18, -39, -8.5, -1.6, mat.fpc);
   for (let i = 0; i < 4; i++) box(ant, 26 - i * 5, 0.9, 0.05, -39 + i * 2.5, -11 + i * 1.6, -1.42, mat.copper);
   status.remove();
-}).catch(() => { status.textContent = '모듈 모델을 불러오지 못했어. 새로고침해 줘.'; });
+}).catch(() => { status.textContent = '모듈 모델을 불러오지 못했어요. 새로고침해 주세요.'; });
 
 // 보기 전환
 const views = {iso:[30, 40, 50], top:[0, 92, 0.01], bot:[0, -92, 0.01], side:[78, 12, 10]};
@@ -296,6 +303,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// 설정 페이지 안에 들어갔을 때: 내 높이를 부모 페이지에 알려줌
+if (document.documentElement.classList.contains('embed') && window.parent !== window) {
+  const tell = () => window.parent.postMessage({pcpH: document.documentElement.scrollHeight}, '*');
+  const ro2 = new ResizeObserver(tell); ro2.observe(document.body); tell();
+}
 }
 </script>
 </body>

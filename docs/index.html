@@ -26,9 +26,10 @@ button:hover,.btn:hover{border-color:var(--muted)}
 button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 button.danger{color:var(--danger)}
 button:disabled{opacity:.45;cursor:not-allowed}
-nav.tabs{display:flex;gap:6px;margin:22px 0 14px;border-bottom:1px solid var(--line)}
-nav.tabs button{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:10px 14px;color:var(--muted)}
+nav.tabs{display:flex;gap:6px;margin:22px 0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+nav.tabs button{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:10px 14px;color:var(--muted);white-space:nowrap;flex:none}
 nav.tabs button.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+@media (max-width:420px){nav.tabs{gap:2px}nav.tabs button{padding:10px 9px}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin:14px 0}
 .card h2{font-size:16.5px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
 .num{width:24px;height:24px;border-radius:50%;background:var(--line);color:var(--muted);display:grid;place-items:center;font-size:13px;font-weight:700;flex:none}
@@ -109,6 +110,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <button id="tabSettings" class="active" role="tab" aria-selected="true" data-i18n="tabSettings">설정</button>
     <button id="tabManual" role="tab" aria-selected="false" data-i18n="tabManual">사용 설명서</button>
     <button id="tabBuild" role="tab" aria-selected="false" data-i18n="tabBuild">제작 매뉴얼</button>
+    <button id="tabProto" role="tab" aria-selected="false" data-i18n="tabProto">프로토 설계안</button>
   </nav>
 
   <!-- ===================== 설정 ===================== -->
@@ -1028,6 +1030,15 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   </article>
   </section>
 
+  <!-- ===================== 프로토 설계안 (3D) ===================== -->
+  <section id="viewProto" class="hidden">
+    <div class="card">
+      <h2 data-i18n="protoTitle">v0.2 프로토 설계안</h2>
+      <p class="hint" data-i18n="protoHint">JLCPCB에서 부품까지 다 붙여서 받을 기판을 3D로 미리 본 모습이에요. 끌어서 돌리고, 두 손가락이나 휠로 확대해 보세요. <a href="3d/" target="_blank" rel="noopener">새 창에서 크게 보기</a></p>
+      <iframe id="protoFrame" title="PC 원격 전원 v0.2 3D" style="width:100%;height:720px;border:0;display:block;background:transparent"></iframe>
+    </div>
+  </section>
+
   <footer><span data-i18n="footer">PC 원격 전원 설정 페이지</span> · <span id="pageVer">v2.4.1</span></footer>
 </div>
 
@@ -1046,7 +1057,9 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     connect: 'Connect', disconnect: 'Disconnect',
     fileBanner: 'You opened a file saved on this PC. This way <b>firmware install won\'t work</b> and other features may be blocked. Open the settings page from its <b>https address</b> (e.g. <code>https://lewerelectronic.github.io/pc-power/</code>).',
     unsupported: 'This browser can\'t use USB (Web Serial). Open this page in <b>Chrome</b> or <b>Edge</b> on a computer. (Phones, Safari and Firefox aren\'t supported.)',
-    tabSettings: 'Settings', tabManual: 'User guide', tabBuild: 'Build guide',
+    tabSettings: 'Settings', tabManual: 'User guide', tabBuild: 'Build guide', tabProto: 'Prototype',
+    protoTitle: 'v0.2 prototype design',
+    protoHint: 'A 3D preview of the board as JLCPCB will assemble it, parts and all. Drag to rotate, pinch or scroll to zoom. <a href="3d/" target="_blank" rel="noopener">Open full size</a> (labels are in Korean)',
     statusTitle: 'Module status',
     kWifi: 'Wi-Fi', kBot: 'Telegram bot', kOwner: 'Registered user', kFw: 'Firmware',
     refresh: 'Refresh',
@@ -1210,8 +1223,9 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   $('langEn').onclick = () => applyLang('en');
 
   // ---------- 탭 ----------
-  const TABS = { settings: ['tabSettings', 'viewSettings'], manual: ['tabManual', 'viewManual'], build: ['tabBuild', 'viewBuild'] };
+  const TABS = { settings: ['tabSettings', 'viewSettings'], manual: ['tabManual', 'viewManual'], build: ['tabBuild', 'viewBuild'], proto: ['tabProto', 'viewProto'] };
   function showTab(name) {
+    if (name === 'proto' && !$('protoFrame').src) $('protoFrame').src = '3d/?embed=1';  // 3D는 탭을 열 때만 불러옴
     Object.entries(TABS).forEach(([k, [tab, view]]) => {
       const on = k === name;
       $(view).classList.toggle('hidden', !on);
@@ -1222,10 +1236,17 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
   $('tabSettings').onclick = () => showTab('settings');
   $('tabManual').onclick = () => showTab('manual');
   $('tabBuild').onclick = () => showTab('build');
+  $('tabProto').onclick = () => showTab('proto');
+  // 3D 페이지가 알려주는 높이에 맞춰 iframe 크기 조절
+  window.addEventListener('message', (e) => {
+    const f = $('protoFrame');
+    if (e.source === f.contentWindow && e.data && typeof e.data.pcpH === 'number') f.style.height = Math.ceil(e.data.pcpH) + 'px';
+  });
   function routeHash() {
     const h = location.hash;
     if (h === '#manual' || /^#[me]-/.test(h)) showTab('manual');
     else if (h === '#build' || /^#b[ke]-/.test(h)) showTab('build');
+    else if (h === '#proto') showTab('proto');
     else return;
     const el = h.length > 1 && document.getElementById(h.slice(1));
     if (el) setTimeout(() => el.scrollIntoView(), 0);
