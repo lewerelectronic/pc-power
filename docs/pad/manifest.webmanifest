@@ -1,7 +1,7 @@
 {
-  "name": "PC 터치패드",
-  "short_name": "PC 터치패드",
-  "description": "폰을 PC 터치패드로 (PC 원격 전원)",
+  "name": "켜 Kit 터치패드",
+  "short_name": "켜 Kit 터치패드",
+  "description": "폰을 PC 터치패드로 (켜 Kit)",
   "start_url": "./?app=1",
   "scope": "./",
   "display": "standalone",

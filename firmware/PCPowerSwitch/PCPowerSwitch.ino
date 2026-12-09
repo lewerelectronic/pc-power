@@ -1,5 +1,5 @@
 /*
- * PC 원격 전원 스위치 v2 — ESP32-C3  (PC Remote Power v2)
+ * 켜 Kit 펌웨어 (옛 이름: PC 원격 전원 스위치 v2) — ESP32-C3
  * ================================================================
  * - 제어: 텔레그램 봇 (하단 고정 버튼 + 끄기/강제 종료 확인 버튼), 한국어/영어
  * - 설정: PC USB에 꽂힌 상태에서 크롬/엣지 설정 페이지(Web Serial)로만 가능
@@ -14,7 +14,9 @@
  *   🖱️ 마우스 버튼을 누르면 그 링크를 답장 (PC가 꺼지거나 10분 넘게 소식 없으면 지움)
  *   폰↔PC는 WebRTC 직통이라 와이파이가 달라도, 밖에서 모바일 데이터로도 됨 (보드는 링크만 전달)
  * - 펌웨어 업데이트는 수동만 (잘 돌아가는 보드가 저절로 바뀌지 않게, 자동 업데이트 없음):
- *     텔레그램 🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json·앱 이미지를 받아 MD5 확인 후 설치
+ *     텔레그램 🔄 업데이트(/update) → 확인 버튼 → GitHub Pages의 ota.json, 앱 이미지를 받아 MD5 확인 후 설치
+ *     2.4.3~: 앱 이미지 끝에 붙은 ECDSA P-256 서명(512바이트 칸)까지 맞아야 설치. 개인키는 저장소에 없음
+ *       (GitHub 계정이 털려서 누가 펌웨어 파일을 바꿔 올려도 보드는 설치하지 않음)
  *     또는 설정 페이지에서 USB로. 검증된 빌드는 FW_STABLE = true → 버전 뒤에 (stable) 표시
  *     업데이트 채널: 기본은 안정 버전만. 설정 페이지에서 '실험 버전 받기'를 켜면(exp) ota.json의 "exp" 항목도 봄
  *     새 펌웨어는 5분 안에 텔레그램 연결에 성공해야 확정, 못 하면(또는 재부팅 반복) 이전 버전으로 롤백
@@ -29,8 +31,13 @@
  *
  * USB 설정 프로토콜 (115200, 줄 단위)
  *   요청: {"id":1,"cmd":"info|scan|wifi|token|pair|unpair|set|reboot|reset|agent", ...}
- *   2.4.2~: 주인이 등록돼 있으면 wifi·token·pair·unpair·reset은 잠김 → {"ok":false,"error":"locked","ask":bool}
- *           텔레그램 [허락] 또는 BOOT 버튼 3초로 10분 열림 → 이벤트 {"evt":"unlocked"} / 거절 {"evt":"unlock_denied"}
+ *   2.4.3~ 보드 잠금: 평소엔 풀려 있음. 주인이 텔레그램 /pin 으로 PIN을 정해 둔 보드만,
+ *           ① 와이파이가 3시간 넘게 끊김(켜져 있던 시간 합산) ② 60일 넘게 텔레그램으로 안 씀
+ *           ③ 켜진 뒤 원래 와이파이에 붙기 전(잠깐 보류, 저장 안 함) ④ 잠긴 동안 와이파이를 바꿈 → 잠김
+ *           잠기면 wifi, token, pair, unpair, reset 거절 → {"ok":false,"error":"locked","why":"wifi|idle|boot|wifichg","pin":true,"ask":false[,"retry":초]}
+ *           예외: wifi는 텔레그램이 안 닿을 때 허용(대신 잠김 유지), token은 지금 봇이 무효일 때 허용
+ *           주인이 텔레그램 채팅에 PIN을 한 번 보내면 풀림 → 이벤트 {"evt":"unlocked"}. 잠길 때 {"evt":"locked","why":…}
+ *           텔레그램도 안 되면 설정 페이지에서 펌웨어를 '지우고 설치'해서 처음부터 (보드 안 설정 전부 삭제)
  *         set: {"txLow":bool} / {"lang":"ko"|"en"} / {"exp":bool}
  *         agent: {"pad":"https://…/pc-power/pad/#k=…"} — PC 프로그램이 주기적으로 보냄
  *                (설정 페이지 사용으로 치지 않음 → 통신 재시작 보류 안 함)
@@ -51,7 +58,12 @@
 #include <esp_random.h>
 #include <esp_ota_ops.h>
 #include <Update.h>
+#include <SHA2Builder.h>                // PIN 해시 (mbedtls 4.x는 예전 sha256 함수가 없어서 코어 것 사용)
 #include "soc/soc_caps.h"
+
+#ifndef UPDATE_SIGN
+#error "Build with -DUPDATE_SIGN (signed OTA updates). See firmware/platformio.ini"
+#endif
 
 #if !defined(ESP_ARDUINO_VERSION_MAJOR) || ESP_ARDUINO_VERSION_MAJOR < 4
 #error "arduino-esp32 4.x is required (use the pioarduino stable platform)"
@@ -62,33 +74,42 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.4.2";
+static const char* FW_VERSION = "2.4.3";
 static const bool FW_STABLE = false;         // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
+// 주소, 설정 저장 이름(prefs "pcpower")은 이름이 '켜 Kit'으로 바뀌어도 그대로 둠 → 예전 보드가 업데이트해도 설정과 링크 유지
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 static const char* PAD_PREFIX = "https://lewerelectronic.github.io/pc-power/pad/";       // 🖱️ 링크는 이 주소만
 
+// 원격 업데이트 서명 확인용 공개키 (ECDSA P-256, SHA-256). 짝이 되는 개인키는 주인 PC에만 있음
+static const char OTA_PUBKEY[] =
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIIS8YL76g6NrBVcqwHIp7d69tGuq\n"
+    "wYjEERaOPa/pTrxoYEFJk9qgYcbOUBAyPgoAZ2QUdbv3b8XqJCvknxC19A==\n"
+    "-----END PUBLIC KEY-----\n";
+
 constexpr int PIN_PWR_SW = 4;              // → 330Ω → PC817 1번 (XIAO는 D2)
 constexpr int PIN_LED    = 8;              // SuperMini 내장 LED (LOW = 켜짐). XIAO는 연결된 것 없음
-constexpr int PIN_BOOT   = 9;              // 보드 BOOT 버튼 (누르면 LOW) — 켜진 뒤엔 일반 버튼으로 읽음
 
 constexpr uint32_t PRESS_MS       = 500;   // 짧게 누름 = 켜기 / 정상 종료
 constexpr uint32_t FORCE_MS       = 6000;  // 길게 누름 = 강제 종료
 constexpr uint32_t POLL_MS        = 1500;  // 텔레그램 확인 주기 (주인 있음)
 constexpr uint32_t POLL_IDLE_MS   = 5000;  // 주인 없을 때
 constexpr uint32_t ON_CHECK_MS    = 40000;
-constexpr uint32_t OFF_CHECK_MS   = 90000;             // 끄기 결과 최대 대기 (느린 종료·업데이트 대비)
+constexpr uint32_t OFF_CHECK_MS   = 90000;             // 끄기 결과 최대 대기 (느린 종료, 업데이트 대비)
 constexpr uint32_t OFF_SETTLE_MS  = 10000;             // 꺼진 상태가 이만큼 이어지면 기다리지 않고 바로 알림
 constexpr uint32_t FORCE_CHECK_MS = 10000;
 constexpr uint32_t CONFIRM_TTL_MS = 60000; // 확인 버튼 유효 시간
 constexpr uint32_t PAIR_TTL_MS    = 10UL * 60 * 1000;
 constexpr uint32_t WIFI_REPORT_MS = 20000;
-// USB 설정 잠금 (2.4.2~): 주인이 등록된 보드는 USB로 와이파이·봇·주인을 바꾸거나 등록 해제·초기화하려면
-// ① 텔레그램 주인 채팅에서 [허락] 또는 ② 보드 BOOT 버튼 3초 → 10분 동안 열림.
-// PC에 악성코드가 있어도 명령 몇 줄로 보드 주인을 바꿔치기하지 못하게.
-constexpr uint32_t UNLOCK_MS      = 10UL * 60 * 1000;
-constexpr uint32_t UNLOCK_HOLD_MS = 3000;
-constexpr uint32_t ASK_TTL_MS     = 5UL * 60 * 1000;   // 허락 버튼 유효 시간
-constexpr uint32_t OFFLINE_MS     = 2UL * 60 * 1000;   // 텔레그램이 이만큼 안 닿으면 와이파이 변경은 허락 없이 (허락받을 길이 없으니)
+// 보드 잠금 (2.4.3~): 평소엔 풀려 있고, 보드가 주인 손을 떠났을 수 있는 상황에서만 잠김 (맨 위 설명 참고).
+// 잠기면 USB로 와이파이, 봇, 주인을 바꾸거나 등록 해제, 초기화를 못 함 → 주인이 텔레그램에 PIN 한 번.
+// 전원 켜기, 끄기, 터치패드, 업데이트 같은 텔레그램 기능은 잠겨도 그대로 됨.
+constexpr uint32_t WIFI_LOCK_MIN  = 3 * 60;            // 와이파이가 이만큼(분) 끊기면 잠금 (켜져 있던 시간 합산, 재시작해도 이어서 셈)
+constexpr uint32_t IDLE_LOCK_S    = 60UL * 24 * 3600;  // 주인이 텔레그램으로 이만큼 안 쓰면 잠금
+constexpr int      PIN_MIN_LEN    = 4;
+constexpr int      PIN_MAX_LEN    = 8;
+constexpr int      PIN_TRIES      = 5;                 // 이만큼 틀리면 10분 막음 (다음엔 20분, 40분… 최대 하루)
+constexpr uint32_t OFFLINE_MS     = 2UL * 60 * 1000;   // 텔레그램이 이만큼 안 닿으면 잠긴 상태에서도 와이파이 변경 허용 (PIN을 받을 길이 없으니)
 constexpr uint32_t WIFI_RETRY_MS  = 60000;
 constexpr uint32_t STUCK_MS       = 30UL * 60 * 1000;  // 이 시간 동안 통신이 안 되면 재시작
 constexpr uint32_t SERIAL_QUIET_MS = 10UL * 60 * 1000; // 설정 페이지 사용 중엔 재시작 보류
@@ -156,10 +177,26 @@ String pairCode;
 uint32_t pairUntil = 0;
 int pairFails = 0;
 
-uint32_t usbUnlockUntil = 0;   // USB 설정이 열려 있는 마감 시각 (0 = 잠김)
-struct UsbAsk { String what, sentWhat; bool queued; long long msgId; uint32_t until; } usbAsk = {"", "", false, 0, 0};
-String usbNote;                // 다음에 텔레그램이 되면 주인에게 보낼 알림 (USB로 와이파이 변경·링크 변경 등)
+// 보드 잠금 (prefs: pin, lock, lockSent, lastUse, offMin, pinFail)
+enum LockWhy : uint8_t { LK_NONE = 0, LK_WIFI = 1, LK_IDLE = 2, LK_WIFICHG = 3 };
+enum PinCheck { PIN_OK, PIN_BAD, PIN_WAIT };
+struct LockState {
+  String pinHash, pinSalt;     // PIN = SHA-256(salt + PIN), 16진수
+  uint8_t why = LK_NONE;       // 저장된 잠금 이유 (0 = 풀림)
+  bool hold = false;           // 켜진 뒤 원래 와이파이에 붙고 시계가 맞을 때까지 잠깐 잠금 (저장 안 함)
+  bool noteDue = false;        // 잠겼다는 알림을 아직 못 보냄
+  uint32_t lastUse = 0;        // 주인이 마지막으로 텔레그램을 쓴 시각 (epoch, 하루에 한 번만 저장)
+  uint32_t lastUseSaved = 0;
+  uint16_t offMin = 0;         // 와이파이 끊긴 시간 합 (분)
+  uint32_t offTick = 0;
+  uint8_t pinFail = 0;
+  uint32_t pinBlockUntil = 0;
+  bool cmdsSynced = false;     // 이번 부팅에서 / 메뉴를 새로 맞췄는지 (업데이트로 새 명령이 생겼을 수 있음)
+} lk;
+bool pinPromptDue = false;     // 업데이트 뒤 PIN 안내를 보낼 차례
+String usbNote;                // 다음에 텔레그램이 되면 주인에게 보낼 알림 (USB로 와이파이 변경, 링크 변경 등)
 uint32_t padNoteAt = 0;
+struct OldOwnerNote { String chat, text; } oldOwnerNote;   // 주인이 바뀐 뒤 예전 주인에게 보낼 알림
 
 // 폰 터치패드: PC 프로그램이 알려 준 링크 (RAM에만, 저장 안 함)
 struct Agent { String pad; uint32_t at = 0; } agent;
@@ -171,11 +208,6 @@ bool wifiWasConnected = false;
 bool wifiReport = false;
 uint32_t wifiReportStart = 0;
 uint32_t lastWifiBegin = 0;
-
-static const char* KB_USB_KO =
-    R"({"inline_keyboard":[[{"text":"허락 · 10분","callback_data":"usbok"},{"text":"거절","callback_data":"usbno"}]]})";
-static const char* KB_USB_EN =
-    R"({"inline_keyboard":[[{"text":"Allow · 10 min","callback_data":"usbok"},{"text":"Deny","callback_data":"usbno"}]]})";
 
 // ===================== 유틸 =====================
 bool en() { return cfg.lang == "en"; }
@@ -255,6 +287,17 @@ void loadConfig() {
   cfg.lang      = prefs.getString("lang", "ko");
   cfg.txLow     = prefs.getBool("txLow", false);
   cfg.exp       = prefs.getBool("exp", false);
+  String pin    = prefs.getString("pin", "");  // 소금(32자) + SHA-256(64자), 둘을 한 번에 저장
+  if (pin.length() == 96) {
+    lk.pinSalt = pin.substring(0, 32);
+    lk.pinHash = pin.substring(32);
+  }
+  lk.why        = prefs.getUChar("lock", LK_NONE);
+  lk.noteDue    = lk.why && !prefs.getBool("lockSent", true);
+  lk.lastUse    = prefs.getUInt("lastUse", 0);
+  lk.lastUseSaved = lk.lastUse;
+  lk.offMin     = prefs.getUShort("offMin", 0);
+  lk.pinFail    = prefs.getUChar("pinFail", 0);
 }
 
 void applyTxPower() {
@@ -405,6 +448,7 @@ void tgSetCommands() {                    // / 메뉴에 보이는 명령 설명
                            {"force", "강제 종료 (확인 후)", "Force off (with confirmation)"},
                            {"mouse", "폰 터치패드 링크", "Phone touchpad link"},
                            {"update", "펌웨어 업데이트 확인", "Check for firmware updates"},
+                           {"pin", "보드 잠금 PIN 정하기, 바꾸기", "Set or change the module lock PIN"},
                            {"help", "도움말", "Help"}};
   for (auto& c : list) {
     JsonObject o = cmds.add<JsonObject>();
@@ -423,13 +467,15 @@ void tgSetup() {                          // 토큰 확인 직후 1회
 
 String helpText() {
   String s = L("아래 버튼으로 PC를 켜고 끌 수 있어요.\n"
-               "🟢 켜기 · ⚪ 끄기(확인 후 정상 종료) · 📊 상태 · ⛔ 강제 종료(확인 후 6초 누름)\n"
+               "🟢 켜기, ⚪ 끄기(확인 후 정상 종료), 📊 상태, ⛔ 강제 종료(확인 후 6초 누름)\n"
                "🖱️ 마우스: 폰을 터치패드로 (PC 프로그램 필요)\n"
-               "🔄 업데이트: 새 펌웨어 확인 후 설치 (확인 버튼)",
+               "🔄 업데이트: 새 펌웨어 확인 후 설치 (확인 버튼)\n"
+               "🔒 /pin: 보드 잠금 PIN 정하기. 보드가 오래 안 쓰였거나 와이파이가 오래 끊긴 뒤 잠기면 이 채팅에 PIN을 보내서 풀어요",
                "Use the buttons below to control your PC.\n"
-               "🟢 Power on · ⚪ Shut down (after confirming) · 📊 Status · ⛔ Force off (after confirming, holds 6 s)\n"
+               "🟢 Power on, ⚪ Shut down (after confirming), 📊 Status, ⛔ Force off (after confirming, holds 6 s)\n"
                "🖱️ Mouse: use your phone as a touchpad (needs the PC app)\n"
-               "🔄 Update: check for new firmware and install it (with confirmation)");
+               "🔄 Update: check for new firmware and install it (with confirmation)\n"
+               "🔒 /pin: set the module lock PIN. If the module locks after long disuse or a long Wi-Fi outage, send the PIN in this chat to unlock it");
   return s;
 }
 
@@ -444,6 +490,7 @@ String statusText() {
     s += "\n보드 가동: " + String(up / 86400) + "일 " + String(up / 3600 % 24) + "시간 " + String(up / 60 % 60) + "분";
   }
   s += String(L("\n펌웨어: ", "\nFirmware: ")) + fwLabel();
+  s += String(L("\n보드 잠금: ", "\nModule lock: ")) + lockStatusText();
   return s;
 }
 
@@ -454,7 +501,7 @@ void schedule(uint32_t ms, bool expectOn) {
   pending.offSince = 0;
 }
 
-// 끄기·강제 종료: 2초마다 확인해서, 꺼진 상태가 OFF_SETTLE_MS 동안 이어지면 바로 결과를 알림.
+// 끄기, 강제 종료: 2초마다 확인해서, 꺼진 상태가 OFF_SETTLE_MS 동안 이어지면 바로 결과를 알림.
 // 끝까지 안 꺼지면 원래대로 OFF_CHECK_MS 뒤에 "아직 켜져 있어요".
 void checkEarlyOff() {
   static uint32_t lastSample = 0;
@@ -475,7 +522,7 @@ void reportPending() {
     send(L("아직 켜져 있어요. 윈도우가 종료를 막고 있을 수 있어요 → 필요하면 ⛔ 강제 종료",
            "Still on. Windows may be blocking shutdown → use ⛔ Force off if needed"));
   } else {
-    send(L("아직 켜진 신호가 없어요. 부팅이 느리거나 배선·BIOS 확인이 필요할 수 있어요 (📊 상태로 다시 확인)",
+    send(L("아직 켜진 신호가 없어요. 부팅이 느리거나 배선이나 BIOS 확인이 필요할 수 있어요 (📊 상태로 다시 확인)",
            "No power-on signal yet. Boot may be slow, or check the wiring and BIOS (tap 📊 Status to check again)"));
   }
 }
@@ -499,6 +546,7 @@ void setOwner(const String& chat, const String& name) {
            name + L(")으로 바뀌었어요. 직접 한 게 아니면 보드를 전체 초기화하고 @BotFather에서 봇 토큰을 새로 발급해 주세요.",
                     "). If this wasn't you, factory-reset the module and issue a new bot token in @BotFather."));
   }
+  if (cfg.owner != chat) clearPin();                       // PIN은 주인 것 → 다른 계정이 주인이 되면 지움
   cfg.owner = chat;
   cfg.ownerName = name;
   prefs.putString("owner", chat);
@@ -509,6 +557,7 @@ void setOwner(const String& chat, const String& name) {
   send(String(L("등록됐어요! 이제 이 채팅에서만 PC를 켜고 끌 수 있어요.\n\n",
                 "You're registered! Only this chat can now turn the PC on and off.\n\n")) + helpText(),
        kbMain());
+  if (!hasPin()) send(pinPromptText());
   JsonDocument e;
   e["evt"] = "paired";
   e["name"] = name;
@@ -609,9 +658,13 @@ bool otaFetchInfo(OtaInfo& info) {
   return ok;
 }
 
+// 서명 확인기 (처음 업데이트할 때 한 번 만듦). 파일 끝 512바이트 칸 = DER 서명 + 0 채움, 그 앞 전체가 서명 대상
+UpdaterECDSAVerifier* otaVerifier = nullptr;
+
 // 성공하면 재시작해서 돌아오지 않음. 실패하면 이유를 돌려줌 (지금 펌웨어 그대로 동작)
 String otaInstall(const OtaInfo& info) {
   if (!esp_ota_get_next_update_partition(nullptr)) return "no OTA slot (update once over USB)";
+  if (!otaVerifier) otaVerifier = new UpdaterECDSAVerifier((const uint8_t*)OTA_PUBKEY, sizeof(OTA_PUBKEY), HASH_SHA256);
   logf("[OTA] downloading %s (%u bytes)", info.version.c_str(), (unsigned)info.size);
   netSwitch();
   String err;
@@ -624,6 +677,8 @@ String otaInstall(const OtaInfo& info) {
       err = "HTTP " + String(code);
     } else if (len > 0 && (size_t)len != info.size) {
       err = "size mismatch";
+    } else if (!otaVerifier || !Update.installSignature(otaVerifier)) {
+      err = "signature setup";
     } else if (!Update.begin(info.size)) {
       err = String("begin: ") + Update.errorString();
     } else {
@@ -636,13 +691,19 @@ String otaInstall(const OtaInfo& info) {
         err = "download " + String(w) + "/" + String(info.size) + " " + Update.errorString();
         Update.abort();
       } else if (!Update.end()) {
-        err = String("verify: ") + Update.errorString();   // MD5 불일치 등 → 부팅 영역 안 바꿈
+        if (Update.getError() == UPDATE_ERROR_SIGN)        // 서명이 없거나 다른 키로 서명됨 → 설치 안 함
+          err = "signature";
+        else
+          err = String("verify: ") + Update.errorString();   // MD5 불일치 등 → 부팅 영역 안 바꿈
       }
     }
   }
   netSwitch();
   if (err.length()) {
     logf("[OTA] failed: %s", err.c_str());
+    if (err == "signature")
+      return L("서명이 맞지 않는 펌웨어라 설치하지 않았어요. 공식 파일이 아닐 수 있어요",
+               "the firmware's signature didn't match, so it wasn't installed. It may not be an official file");
     return err;
   }
   prefs.putString("otaFrom", FW_VERSION);
@@ -771,6 +832,7 @@ void handleMessage(JsonObject m) {
       if (++pairFails >= 5) endPairing(true);
     }
     if (chat == cfg.owner) {
+      noteUse();
       send(helpText(), kbMain());
     } else if (cfg.owner.isEmpty() && ctype == "private") {
       tgSend(chat, L("설정 페이지의 '내 텔레그램 등록'에서 QR 코드를 찍어서 들어와 주세요.",
@@ -780,6 +842,9 @@ void handleMessage(JsonObject m) {
   }
 
   if (cfg.owner.isEmpty() || chat != cfg.owner) return;   // 주인 말고는 무시
+
+  noteUse();
+  if (handlePinMessage(text, m["message_id"].as<long long>())) return;   // /pin, 또는 잠겼을 때 PIN만 보낸 것
 
   Act a = parseAct(text);
   if ((a == A_ON || a == A_OFF || a == A_FORCE) && !freshCommand(msgDate)) {
@@ -832,97 +897,428 @@ void handleMessage(JsonObject m) {
   }
 }
 
-// ===================== USB 설정 잠금 =====================
-bool usbLocked() { return cfg.owner.length() && !alive(usbUnlockUntil); }
+// ===================== 보드 잠금 (2.4.3~) =====================
+// 평소엔 풀려 있음. 주인이 PIN을 정해 둔 보드만, 보드가 주인 손을 떠났을 수 있는 상황에서 잠김.
+// 잠기면 USB로 와이파이, 봇, 주인을 바꾸거나 등록 해제, 초기화를 못 함. 텔레그램 기능은 그대로.
+bool hasPin() { return lk.pinHash.length() == 64 && lk.pinSalt.length() == 32; }
+bool lockArmed() { return hasPin() && cfg.owner.length(); }
+bool usbLocked() { return lockArmed() && (lk.why != LK_NONE || lk.hold); }
+uint32_t nowEpoch() { return bootEpoch ? (uint32_t)time(nullptr) : 0; }
 
-// 텔레그램이 한동안 안 닿음 = 주인에게 허락을 받을 길이 없음 (켜진 직후 2분은 기다려 봄)
+const char* lockWhyKey() {
+  if (lk.why == LK_WIFI) return "wifi";
+  if (lk.why == LK_IDLE) return "idle";
+  if (lk.why == LK_WIFICHG) return "wifichg";
+  return lk.hold ? "boot" : "";
+}
+
+String lockStatusText() {
+  if (cfg.owner.isEmpty()) return L("주인 등록 전", "no owner yet");
+  if (!hasPin()) return L("PIN 없음 (/pin 으로 정할 수 있어요)", "no PIN (set one with /pin)");
+  switch (lk.why) {
+    case LK_WIFI:    return L("잠김 🔒 (와이파이가 3시간 넘게 끊겼었어요)", "locked 🔒 (Wi-Fi was down for over 3 hours)");
+    case LK_IDLE:    return L("잠김 🔒 (60일 넘게 쓰지 않았어요)", "locked 🔒 (unused for over 60 days)");
+    case LK_WIFICHG: return L("잠김 🔒 (원래 와이파이에 붙기 전에 와이파이가 바뀌었어요)", "locked 🔒 (Wi-Fi was changed before the usual network was reached)");
+    default: break;
+  }
+  if (lk.hold) return L("확인 중 (켜진 뒤 와이파이 연결 대기)", "checking (waiting for Wi-Fi after start)");
+  return L("풀림 (PIN 있음)", "unlocked (PIN set)");
+}
+
+String randomHex(size_t bytes) {
+  String s;
+  char b[3];
+  for (size_t i = 0; i < bytes; i++) {
+    snprintf(b, sizeof b, "%02x", (unsigned)(esp_random() & 0xFF));
+    s += b;
+  }
+  return s;
+}
+
+String pinHashOf(const String& salt, const String& pin) {
+  SHA256Builder h;
+  h.begin();
+  String s = salt + ":" + pin;
+  h.add((const uint8_t*)s.c_str(), s.length());
+  h.calculate();
+  return h.toString();                    // 64자리 16진수
+}
+
+bool pinFormatOk(const String& p) {
+  if ((int)p.length() < PIN_MIN_LEN || (int)p.length() > PIN_MAX_LEN) return false;
+  for (size_t i = 0; i < p.length(); i++)
+    if (p[i] < '0' || p[i] > '9') return false;
+  return true;
+}
+
+bool sameText(const String& a, const String& b) {   // 끝까지 다 비교 (비교 시간으로 새지 않게)
+  if (a.length() != b.length()) return false;
+  uint8_t d = 0;
+  for (size_t i = 0; i < a.length(); i++) d |= (uint8_t)a[i] ^ (uint8_t)b[i];
+  return d == 0;
+}
+
+void prefsDrop(const char* key) {
+  if (prefs.isKey(key)) prefs.remove(key);
+}
+
+void setPin(const String& pin) {
+  lk.pinSalt = randomHex(16);
+  lk.pinHash = pinHashOf(lk.pinSalt, pin);
+  prefs.putString("pin", lk.pinSalt + lk.pinHash);   // 한 번에 저장 (중간에 전원이 나가도 짝이 안 어긋나게)
+  lk.pinFail = 0;
+  lk.pinBlockUntil = 0;
+  prefsDrop("pinFail");
+  uint32_t t = nowEpoch();
+  if (t) {
+    lk.lastUse = lk.lastUseSaved = t;
+    prefs.putUInt("lastUse", t);
+  }
+  logf("[Lock] PIN set");
+}
+
+// 주인이 바뀌거나 등록 해제되면 PIN, 잠금 기록도 같이 지움 (PIN은 주인 것)
+void clearPin() {
+  bool had = hasPin() || lk.why != LK_NONE;
+  lk.pinHash = "";
+  lk.pinSalt = "";
+  lk.why = LK_NONE;
+  lk.hold = false;
+  lk.noteDue = false;
+  lk.lastUse = lk.lastUseSaved = 0;
+  lk.offMin = 0;
+  lk.offTick = 0;
+  lk.pinFail = 0;
+  lk.pinBlockUntil = 0;
+  for (const char* k : {"pin", "lock", "lockSent", "lastUse", "offMin", "pinFail"}) prefsDrop(k);
+  if (had) logf("[Lock] PIN cleared (owner changed)");
+}
+
+void engageLock(uint8_t why) {
+  if (!lockArmed() || lk.why != LK_NONE) return;
+  lk.why = why;
+  prefs.putUChar("lock", why);
+  prefs.putBool("lockSent", false);       // 알림을 보내기 전에 재시작돼도 다음에 보냄
+  lk.noteDue = true;
+  logf("[Lock] locked (%s)", lockWhyKey());
+  JsonDocument e;
+  e["evt"] = "locked";
+  e["why"] = lockWhyKey();
+  emit(e);
+}
+
+void unlockNow(const char* by) {
+  lk.why = LK_NONE;
+  lk.hold = false;
+  lk.noteDue = false;
+  prefsDrop("lock");
+  prefsDrop("lockSent");
+  lk.offMin = 0;
+  lk.offTick = 0;
+  prefsDrop("offMin");
+  uint32_t t = nowEpoch();
+  if (t) {
+    lk.lastUse = lk.lastUseSaved = t;
+    prefs.putUInt("lastUse", t);
+  }
+  logf("[Lock] unlocked (%s)", by);
+  JsonDocument e;
+  e["evt"] = "unlocked";
+  e["by"] = by;
+  emit(e);
+}
+
+// 틀린 PIN: 5번마다 막음. 10분 → 20분 → 40분 … 최대 하루. 횟수는 저장해서 재시작해도 이어짐
+uint32_t pinBlockMs() {
+  uint32_t m = 10;
+  for (int i = 1; i < lk.pinFail / PIN_TRIES && m < 24 * 60; i++) m *= 2;
+  if (m > 24 * 60) m = 24 * 60;
+  return m * 60000UL;
+}
+
+void startPinBlock() {
+  lk.pinBlockUntil = millis() + pinBlockMs();
+  if (!lk.pinBlockUntil) lk.pinBlockUntil = 1;
+}
+
+PinCheck checkPin(const String& pin) {
+  if (alive(lk.pinBlockUntil)) return PIN_WAIT;
+  if (sameText(pinHashOf(lk.pinSalt, pin), lk.pinHash)) {
+    if (lk.pinFail) {
+      lk.pinFail = 0;
+      prefsDrop("pinFail");
+    }
+    return PIN_OK;
+  }
+  if (lk.pinFail < 250) lk.pinFail++;
+  prefs.putUChar("pinFail", lk.pinFail);
+  if (lk.pinFail % PIN_TRIES == 0) startPinBlock();
+  logf("[Lock] wrong PIN (%d)", lk.pinFail);
+  return PIN_BAD;
+}
+
+String pinWaitText() {
+  uint32_t left = (lk.pinBlockUntil - millis() + 59999) / 60000;   // 남은 분 (올림)
+  return en() ? "Too many wrong PINs. Please try again in " + String(left) + " min."
+              : "PIN을 여러 번 틀려서 " + String(left) + "분 동안 막아 뒀어요. 그 뒤에 다시 보내 주세요.";
+}
+
+String pinBadText() {
+  if (alive(lk.pinBlockUntil)) return pinWaitText();
+  int left = PIN_TRIES - (lk.pinFail % PIN_TRIES);
+  return en() ? "Wrong PIN. " + String(left) + " more wrong tries and PIN entry pauses for a while."
+              : "PIN이 달라요. " + String(left) + "번 더 틀리면 한동안 막혀요.";
+}
+
+String pinPromptText() {
+  char ex[8];
+  snprintf(ex, sizeof ex, "%06lu", (unsigned long)(esp_random() % 1000000UL));
+  return String(L("🔒 보드 잠금 PIN을 정해 주세요: /pin 뒤에 숫자 4~8자리 (예: /pin ",
+                  "🔒 Please set a module lock PIN: /pin followed by 4 to 8 digits (e.g. /pin ")) + ex +
+         L(")\n평소엔 잠기지 않아요. 와이파이가 3시간 넘게 끊기거나 60일 넘게 텔레그램으로 안 쓰면 보드 설정(USB)이 잠기고, "
+           "그때 이 채팅에 PIN을 보내면 풀려요. PIN이 담긴 메시지는 보드가 바로 지워요.",
+           ")\nThe module normally stays unlocked. If Wi-Fi is down for over 3 hours or it isn't used through Telegram for 60 days, "
+           "its USB settings lock, and sending the PIN in this chat unlocks them. The module deletes messages with your PIN right away.");
+}
+
+String lockNoteText() {
+  String s;
+  switch (lk.why) {
+    case LK_WIFI:
+      s = L("🔒 와이파이가 3시간 넘게 끊겨 있어서 보드 설정(USB)을 잠갔어요.",
+            "🔒 Wi-Fi was down for over 3 hours, so the module's USB settings are now locked.");
+      break;
+    case LK_IDLE:
+      s = L("🔒 60일 넘게 텔레그램으로 쓰지 않아서 보드 설정(USB)을 잠갔어요.",
+            "🔒 The module wasn't used through Telegram for over 60 days, so its USB settings are now locked.");
+      break;
+    default:
+      s = L("🔒 보드가 켜진 뒤 원래 와이파이에 붙기 전에 USB로 와이파이가 바뀌어서 보드 설정(USB)을 잠갔어요. "
+            "이사했거나 공유기를 바꿨다면 정상이에요.",
+            "🔒 The Wi-Fi was changed over USB before the module reached its usual network, so its USB settings are now locked. "
+            "That's expected if you moved or replaced the router.");
+      break;
+  }
+  s += L("\n전원 켜기, 끄기와 터치패드는 그대로 돼요. 설정 페이지에서 봇이나 주인을 바꿀 일이 생기면 이 채팅에 PIN을 보내 주세요.",
+         "\nPower on/off and the touchpad keep working. If you need to change the bot or owner on the settings page, send your PIN in this chat.");
+  return s;
+}
+
+bool tgDeleteMessage(long long msgId) {
+  JsonDocument b;
+  b["chat_id"] = cfg.owner;
+  b["message_id"] = msgId;
+  return tgCall("deleteMessage", b) == 200;
+}
+
+void tryUnlock(const String& pin, const String& tail) {
+  PinCheck r = checkPin(pin);
+  if (r == PIN_OK) {
+    unlockNow("pin");
+    send(String(L("🔓 보드 잠금을 풀었어요. 설정 페이지에서 하던 걸 이어서 할 수 있어요.",
+                  "🔓 The module is unlocked. You can continue on the settings page.")) + tail);
+  } else {
+    send((r == PIN_WAIT ? pinWaitText() : pinBadText()) + tail);
+  }
+}
+
+// PIN 관련 메시지면 처리하고 true. PIN이 들어 있을 수 있는 메시지(숫자 포함)는 채팅에서 지움
+//   /pin            → 상태와 사용법
+//   /pin 새PIN      → PIN이 없을 때 정하기 / 잠겨 있을 때는 풀기
+//   /pin 지금 새     → 바꾸기 (잠겨 있었으면 풀기까지)
+//   숫자 4~8자리만   → 잠겨 있을 때 풀기
+bool handlePinMessage(const String& text, long long msgId) {
+  String t = text;
+  bool isCmd = false;
+  if (t.startsWith("/pin")) {
+    String rest = t.substring(4);
+    if (rest.startsWith("@")) {
+      int sp = rest.indexOf(' ');
+      rest = sp < 0 ? String() : rest.substring(sp);
+    } else if (rest.length() && rest[0] != ' ') {
+      return false;
+    }
+    rest.trim();
+    t = rest;
+    isCmd = true;
+  } else if (!pinFormatOk(t)) {
+    return false;
+  }
+
+  String a1, a2, extra;
+  {
+    int sp = t.indexOf(' ');
+    a1 = sp < 0 ? t : t.substring(0, sp);
+    String r = sp < 0 ? String() : t.substring(sp + 1);
+    r.trim();
+    int sp2 = r.indexOf(' ');
+    a2 = sp2 < 0 ? r : r.substring(0, sp2);
+    extra = sp2 < 0 ? String() : r.substring(sp2 + 1);
+    extra.trim();
+  }
+  bool digits = false;
+  for (size_t i = 0; i < t.length() && !digits; i++) digits = t[i] >= '0' && t[i] <= '9';
+  String tail;
+  if (digits && msgId) {
+    tail = tgDeleteMessage(msgId) ? L("\n(PIN이 담긴 메시지는 채팅에서 지웠어요)", "\n(The message with the PIN was deleted from the chat)")
+                                  : L("\n(PIN이 담긴 메시지를 지우지 못했어요. 직접 지워 주세요)", "\n(Couldn't delete the message with the PIN. Please delete it yourself)");
+  }
+  const bool locked = usbLocked();
+
+  if (!isCmd) {                                         // 숫자만 보냄
+    if (!hasPin())
+      send(String(L("PIN을 정하려면 /pin 뒤에 숫자를 붙여서 보내 주세요.", "To set a PIN, send /pin followed by the digits.")) + tail);
+    else if (locked)
+      tryUnlock(a1, tail);
+    else
+      send(String(L("지금은 보드가 잠겨 있지 않아요. PIN을 바꾸려면 /pin 지금PIN 새PIN 으로 보내 주세요.",
+                    "The module isn't locked right now. To change the PIN, send /pin CURRENT NEW.")) + tail);
+    return true;
+  }
+  if (a1.isEmpty()) {
+    String s = String(L("보드 잠금: ", "Module lock: ")) + lockStatusText();
+    if (!hasPin()) s += "\n\n" + pinPromptText();
+    else s += L("\n\nPIN 바꾸기: /pin 지금PIN 새PIN\n잠겼을 때 풀기: 이 채팅에 PIN만 보내기\n"
+                "PIN을 잊었으면, 잠기지 않은 동안 설정 페이지에서 '등록 해제' 후 다시 등록하면 PIN도 지워져요.",
+                "\n\nChange the PIN: /pin CURRENT NEW\nUnlock when locked: send just the PIN in this chat\n"
+                "Forgot it? While the module isn't locked, unregister and register again on the settings page; that clears the PIN too.");
+    send(s);
+    return true;
+  }
+  if (extra.length() || !pinFormatOk(a1) || (a2.length() && !pinFormatOk(a2))) {
+    send(String(L("PIN은 숫자 4~8자리예요. 정하기: /pin 새PIN, 바꾸기: /pin 지금PIN 새PIN",
+                  "A PIN is 4 to 8 digits. Set: /pin NEW, change: /pin CURRENT NEW")) + tail);
+    return true;
+  }
+  if (!hasPin()) {
+    if (a2.length()) {
+      send(String(L("아직 PIN이 없어요. /pin 새PIN 으로 정해 주세요.", "There's no PIN yet. Set one with /pin NEW.")) + tail);
+      return true;
+    }
+    setPin(a1);
+    send(String(L("🔒 PIN을 정했어요.\n평소엔 잠기지 않아요. 와이파이가 3시간 넘게 끊기거나 60일 넘게 안 쓰면 보드 설정(USB)이 잠기고, "
+                  "이 채팅에 PIN을 보내면 풀려요. 전원 켜기, 끄기는 잠겨도 그대로 돼요.",
+                  "🔒 PIN set.\nThe module normally stays unlocked. If Wi-Fi is down for over 3 hours or it goes unused for 60 days, "
+                  "its USB settings lock, and sending the PIN here unlocks them. Power on/off keeps working while locked.")) + tail);
+    return true;
+  }
+  if (a2.isEmpty()) {
+    if (locked) tryUnlock(a1, tail);
+    else send(String(L("PIN이 이미 있어요. 바꾸려면 /pin 지금PIN 새PIN 으로 보내 주세요.",
+                       "A PIN is already set. To change it, send /pin CURRENT NEW.")) + tail);
+    return true;
+  }
+  PinCheck r = checkPin(a1);
+  if (r != PIN_OK) {
+    send((r == PIN_WAIT ? pinWaitText() : pinBadText()) + tail);
+    return true;
+  }
+  setPin(a2);
+  if (locked) unlockNow("pin");
+  send(String(locked ? L("🔓 PIN을 바꾸고 잠금도 풀었어요.", "🔓 PIN changed and the module unlocked.")
+                     : L("🔒 PIN을 바꿨어요.", "🔒 PIN changed.")) + tail);
+  return true;
+}
+
+// 주인이 텔레그램으로 뭔가 했음 → 60일 미사용 기준 시각 갱신 (저장은 하루에 한 번만)
+void noteUse() {
+  if (!hasPin()) return;
+  uint32_t t = nowEpoch();
+  if (!t) return;
+  lk.lastUse = t;
+  if (!lk.lastUseSaved || t - lk.lastUseSaved >= 24UL * 3600) {
+    lk.lastUseSaved = t;
+    prefs.putUInt("lastUse", t);
+  }
+}
+
+void saveOffMin() {
+  if (lk.offMin && prefs.getUShort("offMin", 0) != lk.offMin) prefs.putUShort("offMin", lk.offMin);
+}
+
+// loop에서: 잠금 조건 확인
+void serviceLock() {
+  const bool armed = lockArmed();
+  // ① 와이파이 끊긴 시간 합산 (켜져 있던 시간만, 10분마다 저장 → 재시작해도 이어서 셈)
+  if (armed && cfg.ssid.length() && !WiFi.isConnected()) {
+    if (!lk.offTick) {
+      lk.offTick = millis() | 1;
+    } else if (millis() - lk.offTick >= 60000) {
+      lk.offTick += 60000;
+      if (lk.offMin < 0xFFFF) lk.offMin++;
+      if (lk.offMin % 10 == 0 && lk.offMin <= WIFI_LOCK_MIN) saveOffMin();
+      if (lk.offMin >= WIFI_LOCK_MIN) engageLock(LK_WIFI);
+    }
+  } else {
+    lk.offTick = 0;
+    if (WiFi.isConnected() && lk.offMin) {
+      lk.offMin = 0;
+      prefsDrop("offMin");
+    }
+  }
+  // ② 60일 미사용 (시계가 맞은 뒤에만)
+  if (armed && bootEpoch) {
+    uint32_t t = nowEpoch();
+    if (!lk.lastUse) {
+      lk.lastUse = lk.lastUseSaved = t;
+      prefs.putUInt("lastUse", t);
+    } else if (t > lk.lastUse && t - lk.lastUse > IDLE_LOCK_S) {
+      engageLock(LK_IDLE);
+    }
+  }
+  // ③ 켜진 직후 보류: 원래 와이파이에 붙고 시계가 맞으면 풂 (②를 먼저 확인한 뒤)
+  if (lk.hold && WiFi.isConnected() && bootEpoch) {
+    lk.hold = false;
+    logf("[Lock] usual Wi-Fi reached, start-up hold released");
+  }
+}
+
+// 텔레그램이 한동안 안 닿음 = PIN을 받을 길이 없음 (켜진 직후 2분은 기다려 봄)
 bool tgOffline() {
   uint32_t now = millis();
   if (now < OFFLINE_MS) return false;
   return !WiFi.isConnected() || tgLastCode != 200 || now - tgOkAt > OFFLINE_MS;
 }
 
-void usbUnlock(const char* by) {
-  usbUnlockUntil = millis() + UNLOCK_MS;
-  if (!usbUnlockUntil) usbUnlockUntil = 1;
-  usbAsk.until = 0;
-  logf("[USB] settings unlocked for 10 min (%s)", by);
-  JsonDocument e;
-  e["evt"] = "unlocked";
-  e["by"] = by;
-  e["s"] = UNLOCK_MS / 1000;
-  emit(e);
-}
-
-String usbWhatText(const String& w) {
-  if (w == "wifi") return L("와이파이 바꾸기", "change Wi-Fi");
-  if (w == "token") return L("봇 바꾸기", "change the bot");
-  if (w == "pair") return L("새 주인 등록", "register a new owner");
-  if (w == "unpair") return L("등록 해제", "remove the owner");
-  if (w == "reset") return L("전체 초기화", "factory reset");
-  return w;
-}
-
-// 잠겨 있으면 거절하고 (가능하면) 텔레그램으로 주인에게 허락을 물어봄. 해도 되면 true
+// 잠겨 있으면 거절. 해도 되면 true
 bool usbAllowed(const String& cmd, JsonDocument& res) {
   if (!usbLocked()) return true;
-  if (cmd == "wifi" && tgOffline()) return true;      // 와이파이를 고쳐야 허락도 받을 수 있음 (바꿔도 제어권은 안 넘어감)
-  if (cmd == "token" && tgBlocked) return true;       // 지금 봇이 무효(삭제·재발급) → 허락받을 길 없음. 새 봇이면 주인도 새로 등록
-  bool canAsk = cfg.token.length() && !tgBlocked && WiFi.isConnected();
+  if (cmd == "wifi" && tgOffline()) return true;      // 와이파이를 고쳐야 PIN도 받을 수 있음 (바꿔도 잠금은 유지)
+  if (cmd == "token" && tgBlocked) return true;       // 지금 봇이 무효(삭제, 재발급) → PIN을 받을 길이 없음. 새 봇이면 주인, PIN도 새로
   res["ok"] = false;
   res["error"] = "locked";
-  res["ask"] = canAsk;
-  if (canAsk) {
-    usbAsk.what = cmd;
-    usbAsk.queued = true;                              // 보내기는 loop에서 (설정 페이지 응답을 늦추지 않게)
-  }
-  logf("[USB] '%s' refused: settings are locked (owner registered)", cmd.c_str());
+  res["why"] = lockWhyKey();
+  res["pin"] = true;
+  res["ask"] = false;                                 // 2.4.2 설정 페이지 호환 (허락 버튼은 없어짐)
+  if (cmd == "wifi" && millis() < OFFLINE_MS) res["retry"] = (OFFLINE_MS - millis()) / 1000 + 1;
+  logf("[USB] '%s' refused: module is locked (%s)", cmd.c_str(), lockWhyKey());
   return false;
 }
 
-void serviceUsbLock() {
-  // BOOT 버튼 3초 = 보드를 손으로 만질 수 있는 사람 → 10분 열기
-  static uint32_t downAt = 0;
-  static bool fired = false;
-  if (digitalRead(PIN_BOOT) == LOW) {
-    if (!downAt) downAt = millis() | 1;
-    else if (!fired && millis() - downAt >= UNLOCK_HOLD_MS) {
-      fired = true;
-      usbUnlock("button");
-      if (cfg.owner.length())
-        usbNote = L("🔓 보드의 BOOT 버튼으로 USB 설정이 10분 동안 열렸어요.",
-                    "🔓 USB settings were unlocked for 10 minutes with the module's BOOT button.");
-    }
-  } else {
-    downAt = 0;
-    fired = false;
-  }
-}
-
-// 텔레그램이 될 때 loop에서: 허락 요청·알림 보내기
-void sendUsbMessages() {
-  if (usbAsk.queued) {
-    usbAsk.queued = false;
-    if (!(alive(usbAsk.until) && usbAsk.sentWhat == usbAsk.what)) {   // 같은 요청은 한 번만 물어봄
-      String text = String(L("🔒 PC에 꽂힌 USB로 보드 설정을 바꾸려는 요청이 왔어요: ",
-                             "🔒 A request came over USB from the PC to change the module's settings: ")) +
-                    usbWhatText(usbAsk.what) +
-                    L("\n\n설정 페이지에서 직접 하신 거면 [허락]을 눌러 주세요. 10분 동안 USB 설정이 열려요.\n"
-                      "직접 한 게 아니면 [거절]을 누르고 PC를 점검해 주세요.",
-                      "\n\nIf you're doing this on the settings page, tap [Allow]. USB settings open for 10 minutes.\n"
-                      "If it wasn't you, tap [Deny] and check the PC.");
-      long long id = tgSend(cfg.owner, text, en() ? KB_USB_EN : KB_USB_KO);
-      if (id > 0) {
-        usbAsk.msgId = id;
-        usbAsk.until = millis() + ASK_TTL_MS;
-        usbAsk.sentWhat = usbAsk.what;
-      }
-    }
-  }
-  if (usbNote.length()) {
-    send(usbNote);
+// 텔레그램이 될 때 loop에서: 잠금 알림, USB 변경 알림, 예전 주인 알림
+void sendNotes() {
+  static uint32_t lastTry = 0;
+  if (cfg.owner.isEmpty()) {                           // 주인이 없으면 받을 사람도 없음
     usbNote = "";
+    lk.noteDue = false;
   }
+  if (lastTry && millis() - lastTry < 30000) return;   // 실패하면 30초 뒤 다시
+  lastTry = millis() | 1;
+  if (cfg.owner.length() && lk.noteDue) {
+    if (tgSend(cfg.owner, lockNoteText()) > 0) {
+      lk.noteDue = false;
+      prefs.putBool("lockSent", true);
+    }
+  }
+  if (cfg.owner.length() && usbNote.length()) {
+    if (tgSend(cfg.owner, usbNote) > 0) usbNote = "";
+  }
+  if (oldOwnerNote.chat.length()) {
+    tgSend(oldOwnerNote.chat, oldOwnerNote.text);     // 한 번만 시도 (예전 주인이 봇을 막았을 수도 있음)
+    oldOwnerNote = OldOwnerNote();
+  }
+  if (lk.noteDue || usbNote.length()) return;          // 남은 게 있으면 30초 뒤
+  lastTry = 0;
 }
 
 void handleCallback(JsonObject cq) {
@@ -936,27 +1332,11 @@ void handleCallback(JsonObject cq) {
     tgAnswerCallback(id, "");
     return;
   }
-  if (data == "usbok" || data == "usbno") {
-    bool ok = usbAsk.msgId == msgId && alive(usbAsk.until);
-    usbAsk.until = 0;
-    if (!ok) {
-      tgAnswerCallback(id, L("확인 시간이 지났어요", "Expired"));
-      tgEditText(msgId, L("확인 시간이 지나서 열지 않았어요. 설정 페이지에서 다시 해 주세요.",
-                          "This expired, so nothing was unlocked. Try again on the settings page."));
-    } else if (data == "usbok") {
-      usbUnlock("telegram");
-      tgAnswerCallback(id, L("10분 동안 열었어요", "Unlocked for 10 min"));
-      tgEditText(msgId, L("🔓 USB 설정을 10분 동안 열었어요. 설정 페이지가 이어서 진행해요.",
-                          "🔓 USB settings are unlocked for 10 minutes. The settings page will continue."));
-    } else {
-      logf("[USB] owner denied the request");
-      JsonDocument e;
-      e["evt"] = "unlock_denied";
-      emit(e);
-      tgAnswerCallback(id, L("거절했어요", "Denied"));
-      tgEditText(msgId, L("거절했어요. 직접 한 게 아니라면 PC에 원치 않는 프로그램이 있을 수 있어요 — 백신 검사를 해 주세요.",
-                          "Denied. If this wasn't you, the PC may have unwanted software — please run a virus scan."));
-    }
+  noteUse();
+  if (data == "usbok" || data == "usbno") {          // 2.4.2의 [허락] 버튼 (2.4.3부터 PIN으로 바뀜)
+    tgAnswerCallback(id, "");
+    tgEditText(msgId, L("이 버튼은 이제 쓰지 않아요. 보드 잠금은 PIN으로 바뀌었어요 (/pin).",
+                        "This button is no longer used. The module lock now uses a PIN (/pin)."));
     return;
   }
   if (data == "cancel") {
@@ -1106,7 +1486,9 @@ void cmdInfo(JsonDocument& res) {
   t["ownerName"] = cfg.ownerName;
   t["pairing"] = pairActive();
   res["locked"] = usbLocked();
-  res["unlockLeft"] = alive(usbUnlockUntil) ? (usbUnlockUntil - millis()) / 1000 : 0;
+  res["lockWhy"] = lockWhyKey();          // "" | wifi | idle | wifichg | boot
+  res["pin"] = hasPin();
+  res["sign"] = true;                     // 원격 업데이트는 서명된 파일만 (2.4.3~)
 }
 
 void cmdScan(JsonDocument& res) {
@@ -1144,7 +1526,10 @@ void cmdWifi(JsonDocument& req, JsonDocument& res) {
     res["error"] = "invalid";
     return;
   }
-  if (usbLocked() && ssid != cfg.ssid)                  // 잠긴 채로 바뀜(텔레그램이 안 닿아서) → 나중에 알림
+  // 잠긴 채로 바뀜(텔레그램이 안 닿아서 허용) → 잠금 유지. 켜진 직후 보류 중이었으면 이제 진짜 잠금으로
+  // (다른 곳에서 와이파이만 바꿔서 보류를 풀고 주인을 바꿔치기하지 못하게)
+  if (usbLocked() && lk.why == LK_NONE) engageLock(LK_WIFICHG);
+  if (cfg.owner.length() && ssid != cfg.ssid)           // 주인에게 나중에 알림 (직접 한 게 아니면 알아챌 수 있게)
     usbNote = String(L("📶 USB로 보드 와이파이가 '", "📶 The module's Wi-Fi was changed over USB to '")) + ssid +
               L("'(으)로 바뀌었어요. 직접 한 게 아니면 PC를 점검해 주세요.", "'. If this wasn't you, please check the PC.");
   cfg.ssid = ssid;
@@ -1183,6 +1568,15 @@ void cmdToken(JsonDocument& req, JsonDocument& res) {
     prefs.putString("token", t);
     prefs.putString("bot", cfg.bot);
     if (old != t) {                       // 다른 봇이면 주인 등록도 새로
+      if (cfg.owner.length() && old.length() && !tgBlocked) {   // 예전 봇으로 예전 주인에게 알림
+        String newBot = cfg.bot;
+        cfg.token = old;
+        tgSend(cfg.owner, String(L("이 보드가 USB 설정 페이지에서 다른 봇(@", "This module was switched over USB to another bot (@")) + newBot +
+               L(")으로 바뀌어서 이 채팅과의 연결이 끊겼어요. 직접 한 게 아니면 PC를 점검해 주세요.",
+                 "), so it's no longer connected to this chat. If this wasn't you, please check the PC."));
+        cfg.token = t;
+      }
+      clearPin();
       cfg.owner = "";
       cfg.ownerName = "";
       prefs.remove("owner");
@@ -1242,7 +1636,7 @@ void cmdSet(JsonDocument& req) {
   }
 }
 
-// 링크는 https://로 시작하고 공백·따옴표·제어 문자가 없어야 함 (PC 프로그램이 보냄)
+// 링크는 https://로 시작하고 공백, 따옴표, 제어 문자가 없어야 함 (PC 프로그램이 보냄)
 bool padUrlOk(const String& u) {
   if (u.length() < 20 || u.length() > 300 || !u.startsWith(PAD_PREFIX) || u.indexOf('#') < 0) return false;
   for (size_t i = 0; i < u.length(); i++) {
@@ -1288,7 +1682,7 @@ void handleRequest(const String& line) {
   if (cmd != "agent") serialAt = millis();   // PC 프로그램의 주기적 신호는 설정 페이지 사용으로 안 침
 
   if ((cmd == "wifi" || cmd == "token" || cmd == "pair" || cmd == "unpair" || cmd == "reset") && !usbAllowed(cmd, res)) {
-    emit(res);                             // 잠김 → 텔레그램 [허락] 또는 BOOT 버튼 3초 뒤 다시
+    emit(res);                             // 잠김 → 주인이 텔레그램에 PIN을 보내면 "unlocked" 이벤트 → 설정 페이지가 다시
     return;
   }
   if (cmd == "agent") cmdAgent(req, res);
@@ -1299,6 +1693,12 @@ void handleRequest(const String& line) {
   else if (cmd == "pair") cmdPair(res);
   else if (cmd == "set") cmdSet(req);
   else if (cmd == "unpair") {
+    if (cfg.owner.length())                // 예전 주인에게 알림 (텔레그램이 되면 보냄)
+      oldOwnerNote = {cfg.owner, L("이 보드의 텔레그램 등록이 USB 설정 페이지에서 해제됐어요. 이제 이 채팅으로는 PC를 켤 수 없어요. "
+                                   "직접 한 게 아니면 PC를 점검하고, 보드를 전체 초기화한 뒤 @BotFather에서 봇 토큰을 새로 발급해 주세요.",
+                                   "This module's Telegram registration was removed over USB. This chat can no longer turn the PC on. "
+                                   "If this wasn't you, check the PC, factory-reset the module and issue a new bot token in @BotFather.")};
+    clearPin();
     cfg.owner = "";
     cfg.ownerName = "";
     prefs.remove("owner");
@@ -1307,6 +1707,9 @@ void handleRequest(const String& line) {
     logf("[Pairing] owner removed");
   } else if (cmd == "reboot" || cmd == "reset") {
     if (cmd == "reset") {
+      if (cfg.owner.length() && cfg.token.length() && !tgBlocked && WiFi.isConnected())   // 지우기 전에 주인에게 알림
+        tgSend(cfg.owner, L("이 보드가 USB 설정 페이지에서 전체 초기화됐어요. 이제 이 채팅으로는 PC를 켤 수 없어요. 직접 한 게 아니면 PC를 점검해 주세요.",
+                            "This module was factory-reset over USB. This chat can no longer turn the PC on. If this wasn't you, please check the PC."));
       prefs.clear();
       WiFi.disconnect(true, true);
       logf("[Settings] factory reset");
@@ -1337,7 +1740,7 @@ void handleSerial() {
   }
 }
 
-// 와이파이나 텔레그램이 30분 넘게 안 되면 재시작 (드라이버·TLS가 꼬인 경우 회복)
+// 와이파이나 텔레그램이 30분 넘게 안 되면 재시작 (드라이버나 TLS가 꼬인 경우 회복)
 // 재시작해도 setup()이 버튼 핀부터 LOW로 잡으므로 PC에는 영향 없음
 void checkStuck() {
   uint32_t now = millis();
@@ -1349,6 +1752,7 @@ void checkStuck() {
   else if (cfg.token.length() && !tgBlocked && WiFi.isConnected() && now - tgOkAt > STUCK_MS) why = "Telegram";
   if (!why) return;
   logf("[Watchdog] no %s for 30 min, restarting", why);
+  saveOffMin();                            // 와이파이 끊긴 시간 합을 잃지 않게
   restartWhy = RESTART_COMM;
   delay(200);
   ESP.restart();
@@ -1362,7 +1766,6 @@ void setup() {
   restartWhy = 0;
   pinMode(PIN_LED, OUTPUT);
   led(false);
-  pinMode(PIN_BOOT, INPUT_PULLUP);
 
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
@@ -1370,6 +1773,8 @@ void setup() {
 
   prefs.begin("pcpower", false);
   loadConfig();
+  lk.hold = lockArmed();                   // PIN이 있는 보드: 원래 와이파이에 붙을 때까지 잠깐 잠금 (손에 넣자마자 바꿔치기 방지)
+  if (lk.pinFail >= PIN_TRIES && lk.pinFail % PIN_TRIES == 0) startPinBlock();   // 막혀 있던 중이면 다시 막음
   otaBootCheck();                          // 지난 원격 업데이트 결과 (성공/롤백) 정리
 
   WiFi.persistent(false);                  // 와이파이 정보는 우리 설정에만 저장
@@ -1385,7 +1790,7 @@ void setup() {
   http.setConnectTimeout(8000);
   http.setTimeout(10000);
 
-  logf("[PC Remote Power v%s] started", FW_VERSION);
+  logf("[KYEO Kit firmware v%s] started", FW_VERSION);
   JsonDocument hello;
   hello["evt"] = "hello";
   hello["fw"] = FW_VERSION;
@@ -1405,10 +1810,19 @@ void loop() {
   }
 
   bool tgReady = cfg.token.length() && !tgBlocked && WiFi.isConnected() && bootEpoch && !alive(tgBackoffUntil);
-  serviceUsbLock();
-  if (alive(usbUnlockUntil)) led((millis() / 250) % 2);   // USB 설정이 열려 있는 동안 빠르게 깜빡
-  else led(WiFi.isConnected() && tgLastCode == 200);
+  serviceLock();
+  led(WiFi.isConnected() && tgLastCode == 200);
   otaConfirmIfReady();                     // 새 펌웨어: 텔레그램 연결되면 확정, 5분 넘으면 롤백
+
+  // 새 펌웨어로 처음 텔레그램이 되면: / 메뉴를 새로 맞추고(새 명령 /pin), PIN이 없으면 한 번 안내
+  if (tgReady && tgLastCode == 200 && !lk.cmdsSynced) {
+    lk.cmdsSynced = true;
+    if (prefs.getString("cmdVer", "") != FW_VERSION) {
+      tgSetCommands();
+      prefs.putString("cmdVer", FW_VERSION);
+      if (cfg.owner.length() && !hasPin()) pinPromptDue = true;
+    }
+  }
 
   if (tgReady && !bootNotified && cfg.owner.length() && tgLastCode == 200) {
     bootNotified = true;
@@ -1417,7 +1831,11 @@ void loop() {
     otaNote = "";
   }
 
-  if (tgReady && cfg.owner.length() && tgLastCode == 200 && (usbAsk.queued || usbNote.length())) sendUsbMessages();
+  if (tgReady && bootNotified && tgLastCode == 200 && pinPromptDue) {
+    pinPromptDue = false;
+    if (cfg.owner.length() && !hasPin()) send(pinPromptText());
+  }
+  if (tgReady && tgLastCode == 200 && (lk.noteDue || usbNote.length() || oldOwnerNote.chat.length())) sendNotes();
 
   static uint32_t lastAgentCheck = 0;       // PC가 꺼지거나 잠들면 예전 링크를 지움
   if (agent.at && millis() - lastAgentCheck >= 5000) {

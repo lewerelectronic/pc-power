@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 인터넷 연결을 아예 못 하게 막아 둔 페이지예요. 개인키는 이 브라우저 창 밖으로 나가지 않아요. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>켜 Kit 펌웨어 서명 (오프라인)</title>
+<style>
+  :root { --fg:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --ok:#1a7f37; --err:#c62828; --bg:#fafafa; --card:#fff; --accent:#0a66c2; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  label { display:block; font-weight: 600; margin: 12px 0 4px; }
+  input[type=file], input[type=password] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background:#fff; font: inherit; }
+  button { margin-top: 14px; padding: 10px 18px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #9db7d3; cursor: default; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; display: none; }
+  .msg.ok { display:block; background:#e8f5ec; color: var(--ok); }
+  .msg.err { display:block; background:#fdecea; color: var(--err); }
+  .msg.info { display:block; background:#eef4fb; color:#174a7c; }
+  code { background:#f0f0f3; padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
+  ol { padding-left: 20px; margin: 6px 0; }
+  .hint { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>켜 Kit 펌웨어 서명</h1>
+  <p class="sub">원격 업데이트용 펌웨어 파일에 서명해요. 인터넷 없이 이 PC 안에서만 동작해요.</p>
+
+  <div class="card">
+    <h2>이렇게 써요</h2>
+    <ol>
+      <li>이 파일(<code>kyeo-sign.html</code>)은 개인키와 같이 PC에 저장해 두고, 쓸 때마다 저장해 둔 걸 열어요. 인터넷에서 새로 받은 서명 페이지는 쓰지 마세요.</li>
+      <li>서명할 펌웨어(<code>…-app.bin</code>), 개인키(<code>.pem</code>), 개인키 암호를 넣고 서명을 눌러요.</li>
+      <li>받아진 <code>….signed.bin</code> 파일을 Claude 채팅에 올려 주면 서명을 다시 확인하고 업데이트 채널에 반영해요. 이 파일은 공개해도 괜찮아요. 개인키와 암호는 어디에도 올리지 마세요.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>서명하기</h2>
+    <label for="fw">펌웨어 파일 (서명 전 .bin)</label>
+    <input type="file" id="fw" accept=".bin">
+    <label for="key">개인키 파일 (.pem)</label>
+    <input type="file" id="key" accept=".pem,.key,.txt">
+    <label for="pass">개인키 암호</label>
+    <input type="password" id="pass" autocomplete="off">
+    <button id="signBtn">서명하고 파일 받기</button>
+    <div class="msg" id="signMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>서명 확인만 하기</h2>
+    <p class="hint">받은 파일이 보드가 받아 주는 서명인지 확인해요 (개인키 필요 없음).</p>
+    <input type="file" id="chk" accept=".bin">
+    <button id="chkBtn">확인</button>
+    <div class="msg" id="chkMsg"></div>
+  </div>
+  <p class="hint">형식: 원래 앱 이미지 + 512바이트 칸 (ECDSA P-256 / SHA-256 DER 서명, 나머지는 0). arduino-esp32 Update 라이브러리의 서명 확인과 같아요.</p>
+</main>
+
+<script>
+// CORE-BEGIN (DOM 없이 동작하는 부분, 시험할 때 Node에서도 그대로 돌림)
+const SIG_BLOCK = 512;
+// 보드 펌웨어(OTA_PUBKEY)에 들어 있는 공개키 (SubjectPublicKeyInfo, base64)
+const BOARD_SPKI_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIIS8YL76g6NrBVcqwHIp7d69tGuqwYjEERaOPa/pTrxoYEFJk9qgYcbOUBAyPgoAZ2QUdbv3b8XqJCvknxC19A==";
+
+function b64ToBytes(b64) { const s = atob(b64.replace(/\s+/g, "")); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function hex(u8) { return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join(""); }
+function sameBytes(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
+
+// 아주 작은 DER 읽기 (필요한 만큼만)
+function derRead(u8, pos) {
+  const tag = u8[pos]; let len = u8[pos + 1]; let hdr = 2;
+  if (len & 0x80) { const n = len & 0x7f; if (n < 1 || n > 3) throw new Error("der"); len = 0; for (let i = 0; i < n; i++) len = (len << 8) | u8[pos + 2 + i]; hdr = 2 + n; }
+  if (pos + hdr + len > u8.length) throw new Error("der");
+  return { tag, start: pos + hdr, end: pos + hdr + len, next: pos + hdr + len };
+}
+function derChildren(u8, node) { const out = []; let p = node.start; while (p < node.end) { const c = derRead(u8, p); out.push(c); p = c.next; } return out; }
+function oidOf(u8, node) { return hex(u8.subarray(node.start, node.end)); }
+const OID = { pbes2: "2a864886f70d01050d", pbkdf2: "2a864886f70d01050c", hmacSha256: "2a864886f70d0209", aes256cbc: "60864801650304012a" };
+
+function pemBody(text) {
+  const m = /-----BEGIN ([A-Z ]+)-----([\s\S]+?)-----END \1-----/.exec(text);
+  if (!m) throw new Error("PEM 형식이 아니에요");
+  return { type: m[1], der: b64ToBytes(m[2]) };
+}
+
+// 암호로 잠긴 PKCS8 (PBES2: PBKDF2-HMAC-SHA256 + AES-256-CBC) → PKCS8
+async function decryptPkcs8(der, passphrase) {
+  const root = derRead(der, 0);
+  const [algo, encData] = derChildren(der, root);
+  const [algoOid, params] = derChildren(der, algo);
+  if (oidOf(der, algoOid) !== OID.pbes2) throw new Error("지원하지 않는 키 암호 방식이에요 (PBES2만)");
+  const [kdf, enc] = derChildren(der, params);
+  const [kdfOid, kdfParams] = derChildren(der, kdf);
+  if (oidOf(der, kdfOid) !== OID.pbkdf2) throw new Error("지원하지 않는 키 암호 방식이에요 (PBKDF2만)");
+  const kp = derChildren(der, kdfParams);
+  const salt = der.slice(kp[0].start, kp[0].end);
+  let iter = 0; for (let i = kp[1].start; i < kp[1].end; i++) iter = iter * 256 + der[i];
+  let hash = "SHA-1";
+  for (const c of kp.slice(2)) if (c.tag === 0x30) { const [o] = derChildren(der, c); if (oidOf(der, o) === OID.hmacSha256) hash = "SHA-256"; else throw new Error("지원하지 않는 PRF"); }
+  const [encOid, ivNode] = derChildren(der, enc);
+  if (oidOf(der, encOid) !== OID.aes256cbc) throw new Error("지원하지 않는 암호화 방식이에요 (AES-256-CBC만)");
+  const iv = der.slice(ivNode.start, ivNode.end);
+  const ct = der.slice(encData.start, encData.end);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const aes = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash }, base, { name: "AES-CBC", length: 256 }, false, ["decrypt"]);
+  try { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, aes, ct)); }
+  catch (e) { throw new Error("암호가 맞지 않아요"); }
+}
+
+async function loadPrivateKey(pemText, passphrase) {
+  const { type, der } = pemBody(pemText);
+  let pkcs8;
+  if (type === "ENCRYPTED PRIVATE KEY") pkcs8 = await decryptPkcs8(der, passphrase);
+  else if (type === "PRIVATE KEY") pkcs8 = der;
+  else throw new Error("개인키 파일이 아니에요 (" + type + ")");
+  let key;
+  try { key = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]); }
+  catch (e) { throw new Error("암호가 맞지 않거나 ECDSA P-256 키가 아니에요"); }
+  // 보드에 들어 있는 공개키와 짝인지 확인 (다른 키로 서명하면 보드가 거절)
+  const jwk = await crypto.subtle.exportKey("jwk", key);
+  const xy = new Uint8Array([...b64ToBytes(jwk.x.replace(/-/g, "+").replace(/_/g, "/")), ...b64ToBytes(jwk.y.replace(/-/g, "+").replace(/_/g, "/"))]);
+  const spki = b64ToBytes(BOARD_SPKI_B64);
+  if (!sameBytes(xy, spki.slice(spki.length - 64))) throw new Error("이 개인키는 보드에 들어 있는 공개키와 짝이 아니에요. 서명해도 보드가 거절해요.");
+  return key;
+}
+
+function rawSigToDer(raw) {           // WebCrypto 서명(r||s 64바이트) → DER
+  const int = (b) => { let i = 0; while (i < b.length - 1 && b[i] === 0) i++; b = b.slice(i); if (b[0] & 0x80) b = new Uint8Array([0, ...b]); return new Uint8Array([0x02, b.length, ...b]); };
+  const r = int(raw.slice(0, 32)), s = int(raw.slice(32));
+  return new Uint8Array([0x30, r.length + s.length, ...r, ...s]);
+}
+function derSigToRaw(der) {           // DER → r||s (확인용)
+  const seq = derRead(der, 0); const [r, s] = derChildren(der, seq);
+  const fix = (b) => { b = b.slice(b.length > 32 ? b.length - 32 : 0); const o = new Uint8Array(32); o.set(b, 32 - b.length); return o; };
+  return new Uint8Array([...fix(der.slice(r.start, r.end)), ...fix(der.slice(s.start, s.end))]);
+}
+
+async function boardPublicKey() {
+  return crypto.subtle.importKey("spki", b64ToBytes(BOARD_SPKI_B64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+}
+
+// 보드와 같은 규칙으로 확인: 마지막 512바이트 = DER 서명 + 0, 그 앞 전체가 서명 대상
+async function verifySigned(data) {
+  if (data.length <= SIG_BLOCK || data[0] !== 0xE9) return false;
+  const fw = data.subarray(0, data.length - SIG_BLOCK), block = data.subarray(data.length - SIG_BLOCK);
+  let seq; try { seq = derRead(block, 0); } catch (e) { return false; }
+  if (seq.tag !== 0x30 || block.subarray(seq.next).some((b) => b !== 0)) return false;
+  let raw; try { raw = derSigToRaw(block.slice(0, seq.next)); } catch (e) { return false; }
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await boardPublicKey(), raw, fw);
+}
+
+async function signFirmware(fwBytes, pemText, passphrase) {
+  const data = new Uint8Array(fwBytes);
+  if (!data.length || data[0] !== 0xE9) throw new Error("ESP32 앱 이미지가 아니에요 (첫 바이트가 0xE9가 아님). …-app.bin 파일을 넣어 주세요.");
+  if (await verifySigned(data)) throw new Error("이미 서명된 파일이에요. 서명 전 파일을 넣어 주세요.");
+  const key = await loadPrivateKey(pemText, passphrase);
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data));
+  const der = rawSigToDer(raw);
+  const out = new Uint8Array(data.length + SIG_BLOCK);
+  out.set(data, 0); out.set(der, data.length);
+  if (!(await verifySigned(out))) throw new Error("서명 확인에 실패했어요 (예상 못 한 오류)");
+  return { signed: out, md5: md5Hex(out), sha256: hex(new Uint8Array(await crypto.subtle.digest("SHA-256", out))) };
+}
+
+// MD5 (ota.json에 들어가는 값 표시용)
+function md5Hex(u8) {
+  const K = new Uint32Array(64), S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0;
+  const n = u8.length, total = ((n + 8) >>> 6) + 1, buf = new Uint8Array(total * 64);
+  buf.set(u8); buf[n] = 0x80;
+  const bits = n * 8, dv = new DataView(buf.buffer);
+  dv.setUint32(total * 64 - 8, bits >>> 0, true); dv.setUint32(total * 64 - 4, Math.floor(bits / 2 ** 32), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const M = new Uint32Array(16);
+  for (let off = 0; off < buf.length; off += 64) {
+    for (let i = 0; i < 16; i++) M[i] = dv.getUint32(off + i * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = (F + A + K[i] + M[g]) >>> 0; A = D; D = C; C = B;
+      B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const o = new Uint8Array(16), ov = new DataView(o.buffer);
+  [a0, b0, c0, d0].forEach((v, i) => ov.setUint32(i * 4, v, true));
+  return hex(o);
+}
+// CORE-END
+
+const $ = (id) => document.getElementById(id);
+function say(id, text, kind) { const m = $(id); m.textContent = text; m.className = "msg " + kind; }
+function fileBytes(f) { return f.arrayBuffer().then((b) => new Uint8Array(b)); }
+
+if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
+  say("signMsg", "이 브라우저에서는 서명 기능을 쓸 수 없어요. 크롬이나 엣지로 이 파일을 열어 주세요.", "err");
+  $("signBtn").disabled = true; $("chkBtn").disabled = true;
+}
+
+$("signBtn").onclick = async () => {
+  const fw = $("fw").files[0], key = $("key").files[0];
+  if (!fw || !key) return say("signMsg", "펌웨어 파일과 개인키 파일을 둘 다 골라 주세요.", "err");
+  $("signBtn").disabled = true;
+  say("signMsg", "서명하는 중이에요…", "info");
+  try {
+    const r = await signFirmware(await fileBytes(fw), await key.text(), $("pass").value);
+    const name = fw.name.replace(/(\.signed)?\.bin$/i, "") + ".signed.bin";
+    const url = URL.createObjectURL(new Blob([r.signed], { type: "application/octet-stream" }));
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    say("signMsg", "서명했어요 ✅ " + name + " 파일을 받았어요.\n크기 " + r.signed.length + " 바이트\nMD5 " + r.md5 + "\nSHA-256 " + r.sha256, "ok");
+  } catch (e) {
+    say("signMsg", e.message || String(e), "err");
+  } finally {
+    $("pass").value = ""; $("key").value = "";   // 암호와 키 파일 선택은 바로 지움
+    $("signBtn").disabled = false;
+  }
+};
+
+$("chkBtn").onclick = async () => {
+  const f = $("chk").files[0];
+  if (!f) return say("chkMsg", "확인할 파일을 골라 주세요.", "err");
+  const d = await fileBytes(f);
+  const ok = await verifySigned(d);
+  say("chkMsg", ok ? "보드가 받아 주는 서명이에요 ✅\nMD5 " + md5Hex(d) : "서명이 없거나 맞지 않아요 ❌ 보드가 설치하지 않아요.", ok ? "ok" : "err");
+};
+</script>
+</body>
+</html>

@@ -1,7 +1,9 @@
-# 펌웨어 코드를 고쳐서 올리면 자동으로 빌드해서 docs/firmware에 넣어요 (tools/publish_firmware.py).
-#   FW_STABLE = true  → 안정 채널 (manifest.json, ota.json 맨 위, pcpower-*.bin) + 실험 채널도 같은 파일로
-#   FW_STABLE = false → 실험 채널만 (manifest-exp.json, ota.json의 "exp", pcpower-exp-*.bin)
-# 웹 설치는 NVS(설정)를 건너뛰는 두 조각(boot/main)으로, 원격 업데이트는 앱 이미지 + ota.json(버전·크기·MD5)으로.
+# 펌웨어 코드를 고쳐서 올리면 자동으로 빌드해서 docs에 USB 설치 파일을 넣어요 (tools/publish_firmware.py).
+#   FW_STABLE = true  → 안정 채널 (manifest.json, pcpower-boot/main/factory.bin)
+#   FW_STABLE = false → 실험 채널 (manifest-exp.json, pcpower-exp-boot/main/factory.bin)
+# 웹 설치는 NVS(설정)를 건너뛰는 두 조각(boot/main)으로 해요.
+# 원격 업데이트(ota.json + *-app.bin)는 여기서 바꾸지 않아요 (2.4.3~ 서명된 앱 이미지만 보드가 설치).
+#   주인 PC에서 서명한 뒤 publish_firmware.py --signed-app 으로 반영해요. 개인키는 저장소와 Secrets에 두지 않아요.
 # GitHub Pages는 Settings → Pages → "Deploy from a branch" → main / docs 로 설정해요.
 name: firmware
 
