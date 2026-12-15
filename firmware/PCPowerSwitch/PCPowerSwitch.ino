@@ -9,6 +9,8 @@
  * - 오래된 명령 무시(보드 부팅 이전 또는 2분 이상 지난 명령), 정전 후 재시작 알림
  * - 버튼을 누른 뒤 결과 확인 전까지 켜기/끄기 재입력 거절 (연타로 부팅 중 꺼지는 것 방지)
  * - 와이파이 또는 텔레그램이 30분 넘게 안 되면 스스로 재시작
+ * - 2.4.4~ 진단 기록: 연결이 20분 넘게 끊겼다가(또는 그 사이 재시작이 있었다가) 돌아오면 부팅 알림에
+ *   마지막 정상 연결 시각, 그 사이 재시작 횟수와 이유, 끊긴 뒤 마지막으로 돌던 시각, 와이파이/텔레그램 마지막 오류를 붙임
  * - 인증서: 코어 내장 Mozilla CA 묶음 → 텔레그램 인증서가 바뀌어도 계속 동작
  * - 폰 터치패드 마우스: PC 프로그램(pc-agent)이 USB로 터치패드 링크(GitHub Pages + 비밀값)를 알려 주면 RAM에만 보관,
  *   🖱️ 마우스 버튼을 누르면 그 링크를 답장 (PC가 꺼지거나 10분 넘게 소식 없으면 지움)
@@ -74,7 +76,7 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.4.3";
+static const char* FW_VERSION = "2.4.4";
 static const bool FW_STABLE = false;         // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 // 주소, 설정 저장 이름(prefs "pcpower")은 이름이 '켜 Kit'으로 바뀌어도 그대로 둠 → 예전 보드가 업데이트해도 설정과 링크 유지
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
@@ -164,8 +166,39 @@ uint32_t wifiOkAt = 0;        // 마지막으로 와이파이가 연결돼 있�
 uint32_t serialAt = 0;        // 마지막 설정 페이지 요청 시각
 constexpr uint32_t RESTART_COMM = 0xC0AA5E01;
 constexpr uint32_t RESTART_OTA  = 0xC0AA5E02;
+constexpr uint32_t RESTART_COMM_TG = 0xC0AA5E03;   // 2.4.4~: 텔레그램 쪽이 안 돼서 (RESTART_COMM = 와이파이 쪽, 진단 기록용으로 나눔)
 RTC_NOINIT_ATTR uint32_t restartWhy;   // 소프트웨어 재시작 이유 (재시작해도 유지)
 uint32_t bootWhy = 0;                  // 이번 부팅에서 읽어 둔 restartWhy
+
+// 진단 기록 (2.4.4~): 텔레그램 연결이 오래 끊겼다가 돌아오면, 그동안 있었던 일을 부팅 알림에 덧붙임.
+// 원인 파악용 기록만 남기고 동작은 바꾸지 않음. 정전에도 남도록 NVS에 저장:
+//   dgOk 마지막 정상 연결 시각, dgSeen 끊긴 뒤에도 보드가 돌던 마지막 시각, dgRun 연결 없이 가장 오래 켜져 있던 시간(분),
+//   dgWifi 마지막 와이파이 끊김 이유, dgTg 마지막 텔레그램 오류 코드,
+//   dgBoot 그 뒤 부팅 횟수, dgPow/dgBrn/dgCrash/dgUsb/dgOth 이유별 부팅, dgStW/dgStT 통신 30분 재시작(와이파이/텔레그램)
+// 쓰기: 정상일 때 10분에 한 번, 끊긴 동안 10분에 한 번, 부팅마다 두 번 (999번째 부팅부터는 안 셈 → 플래시 보호)
+// 재시작 이유는 모두 다음 부팅 때 셈 (통신 재시작은 restartWhy로 와이파이/텔레그램을 구분)
+enum DiagCat : uint8_t { DG_NONE, DG_POW, DG_BRN, DG_CRASH, DG_USB, DG_STW, DG_STT, DG_OTH };
+struct Diag {
+  uint32_t ok = 0;             // 마지막 텔레그램 정상 시각 (epoch, 10분 단위)
+  uint32_t seen = 0;           // 연결이 끊긴 뒤에도 보드가 돌던 마지막 시각 (epoch, 시계가 맞을 때만, 10분 단위)
+  uint16_t run = 0;            // 연결 없이 한 번에 가장 오래 켜져 있던 시간 (분)
+  uint8_t wifi = 0;            // 마지막 와이파이 끊김 이유 (wifi_err_reason_t)
+  int16_t tg = 0;              // 마지막 텔레그램 오류 코드 (200이 아닌 것)
+  uint16_t boot = 0, pow = 0, brn = 0, crash = 0, usb = 0, oth = 0, stW = 0, stT = 0;
+  DiagCat cat = DG_NONE;       // 이번 부팅 이유
+  bool counted = false;        // 이번 부팅을 셌음 (그 사이 횟수에서 뺌)
+  bool online = false;         // 지금 텔레그램 정상
+  bool reported = false;       // 이번 부팅에서 진단 알림을 만들었음
+  uint32_t offAt = 0;          // 이번 부팅에서 연결이 끊긴 시각 (millis, 켜진 뒤 아직 연결 전이면 0)
+  uint32_t tick = 0;
+  int16_t tgNow = 0;           // 이번에 끊긴 동안 마지막 텔레그램 오류
+} dg;
+struct DiagKey { const char* key; uint16_t* v; };   // 횟수 키 목록 (diagCounters)
+volatile uint8_t dgWifiNow = 0;        // 와이파이 이벤트에서 받은 마지막 끊김 이유
+String diagNote;                       // 부팅 알림에 덧붙일 진단 기록
+constexpr uint32_t DIAG_SAVE_S   = 600;      // 10분마다 저장
+constexpr uint32_t DIAG_SHOW_S   = 20 * 60;  // 이만큼 끊겼으면 (또는 그 사이 재시작이 있었으면) 알림에 붙임
+constexpr uint16_t DIAG_MAX_BOOT = 999;
 
 // 원격 업데이트
 struct OtaInfo { String version, url, md5; size_t size = 0; bool stable = false; } otaOffer;  // /update 확인 대기 중인 버전
@@ -263,7 +296,7 @@ const char* resetReasonText() {
     case ESP_RST_POWERON:  return L("전원이 새로 들어왔어요 (정전 복구 등)", "power was restored (e.g. after an outage)");
     case ESP_RST_BROWNOUT: return L("USB 전압이 잠깐 떨어졌어요", "the USB voltage dipped briefly");
     case ESP_RST_SW:
-      if (bootWhy == RESTART_COMM)
+      if (bootWhy == RESTART_COMM || bootWhy == RESTART_COMM_TG)
         return L("통신이 30분 넘게 안 돼서 스스로 재시작했어요", "it restarted itself after 30+ minutes without a connection");
       if (bootWhy == RESTART_OTA)
         return L("펌웨어 업데이트로 재시작했어요", "it restarted for a firmware update");
@@ -272,6 +305,7 @@ const char* resetReasonText() {
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT:      return L("오류로 자동 재시작했어요", "it restarted automatically after an error");
+    case ESP_RST_USB:      return L("USB 신호로 리셋됐어요", "it was reset over USB");
     default:               return L("기타 이유로 재시작했어요", "it restarted for another reason");
   }
 }
@@ -392,6 +426,7 @@ void recordTg(int code) {
   if (code != tgLastCode) logf("[Telegram] response code %d", code);
   tgLastCode = code;
   if (code == 200) tgOkAt = millis();
+  else dg.tgNow = (int16_t)code;          // 진단 기록용
   if (code == 401 || code == 404) {
     tgBlocked = true;                     // 토큰 무효 → 설정 페이지에서 토큰 다시 넣을 때까지 중지
     logf("[Telegram] token rejected. Enter the token again on the settings page");
@@ -1753,9 +1788,240 @@ void checkStuck() {
   if (!why) return;
   logf("[Watchdog] no %s for 30 min, restarting", why);
   saveOffMin();                            // 와이파이 끊긴 시간 합을 잃지 않게
-  restartWhy = RESTART_COMM;
+  diagSaveOffline();                       // 진단 기록: 끊긴 동안의 마지막 상태
+  restartWhy = why[0] == 'W' ? RESTART_COMM : RESTART_COMM_TG;
   delay(200);
   ESP.restart();
+}
+
+// ===================== 진단 기록 =====================
+// 동작에는 손대지 않고 기록만 함. 키와 쓰기 횟수는 위 Diag 설명 참고
+void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
+  if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+  uint8_t r = info.wifi_sta_disconnected.reason;
+  if (r == 3 || r == 8) return;            // 보드가 스스로 끊은 것 (다시 연결 시도할 때 생김) → 원래 이유를 덮지 않게
+  dgWifiNow = r;
+}
+
+DiagKey* diagCounters(size_t& n) {
+  static DiagKey k[] = {
+    {"dgBoot", &dg.boot}, {"dgPow", &dg.pow}, {"dgBrn", &dg.brn}, {"dgCrash", &dg.crash},
+    {"dgUsb", &dg.usb}, {"dgOth", &dg.oth}, {"dgStW", &dg.stW}, {"dgStT", &dg.stT}};
+  n = sizeof(k) / sizeof(k[0]);
+  return k;
+}
+
+void diagBump(const char* key, uint16_t& v) {
+  v++;
+  prefs.putUShort(key, v);
+}
+
+// setup에서: 저장된 기록을 읽고 이번 부팅을 이유별로 셈
+void diagBoot() {
+  dg.ok   = prefs.getUInt("dgOk", 0);
+  dg.seen = prefs.getUInt("dgSeen", 0);
+  dg.run  = prefs.getUShort("dgRun", 0);
+  dg.wifi = prefs.getUChar("dgWifi", 0);
+  dg.tg   = (int16_t)prefs.getUShort("dgTg", 0);
+  size_t n;
+  DiagKey* k = diagCounters(n);
+  for (size_t i = 0; i < n; i++) *k[i].v = prefs.getUShort(k[i].key, 0);
+
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  dg.cat = DG_POW; break;
+    case ESP_RST_BROWNOUT: dg.cat = DG_BRN; break;
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      dg.cat = DG_CRASH; break;
+    case ESP_RST_USB:      dg.cat = DG_USB; break;
+    case ESP_RST_SW:
+      dg.cat = bootWhy == RESTART_COMM ? DG_STW : bootWhy == RESTART_COMM_TG ? DG_STT : DG_OTH;
+      break;
+    default:               dg.cat = DG_OTH; break;
+  }
+  if (!dg.ok || dg.boot >= DIAG_MAX_BOOT) return;   // 기준(마지막 정상 연결)이 없거나 이미 많이 셌으면 안 씀
+  dg.counted = true;
+  diagBump("dgBoot", dg.boot);
+  switch (dg.cat) {
+    case DG_POW:   diagBump("dgPow", dg.pow); break;
+    case DG_BRN:   diagBump("dgBrn", dg.brn); break;
+    case DG_CRASH: diagBump("dgCrash", dg.crash); break;
+    case DG_USB:   diagBump("dgUsb", dg.usb); break;
+    case DG_STW:   diagBump("dgStW", dg.stW); break;
+    case DG_STT:   diagBump("dgStT", dg.stT); break;
+    case DG_OTH:   diagBump("dgOth", dg.oth); break;
+    default: break;
+  }
+}
+
+// 연결이 끊긴 동안 10분마다, 그리고 통신 재시작 직전에 저장
+void diagSaveOffline() {
+  if (!dg.ok) return;
+  uint32_t t = nowEpoch();
+  if (t && t >= dg.ok + DIAG_SAVE_S && t > dg.seen) {
+    dg.seen = t;
+    prefs.putUInt("dgSeen", t);
+  }
+  uint32_t m = (millis() - dg.offAt) / 60000;
+  if (m > 0xFFFF) m = 0xFFFF;
+  if (m > dg.run) {
+    dg.run = m;
+    prefs.putUShort("dgRun", (uint16_t)m);
+  }
+  uint8_t w = dgWifiNow;
+  if (w && w != dg.wifi) {
+    dg.wifi = w;
+    prefs.putUChar("dgWifi", w);
+  }
+  if (dg.tgNow && dg.tgNow != dg.tg) {
+    dg.tg = dg.tgNow;
+    prefs.putUShort("dgTg", (uint16_t)dg.tg);
+  }
+}
+
+// 다시 정상 연결됨: 기록을 비우고 지금을 마지막 정상 시각으로
+void diagClear(uint32_t t) {
+  bool dirty = false;
+  if (dg.seen) { dg.seen = 0; prefsDrop("dgSeen"); dirty = true; }
+  if (dg.run)  { dg.run = 0;  prefsDrop("dgRun");  dirty = true; }
+  if (dg.wifi) { dg.wifi = 0; prefsDrop("dgWifi"); dirty = true; }
+  if (dg.tg)   { dg.tg = 0;   prefsDrop("dgTg");   dirty = true; }
+  size_t n;
+  DiagKey* k = diagCounters(n);
+  for (size_t i = 0; i < n; i++) {
+    if (*k[i].v) { *k[i].v = 0; prefsDrop(k[i].key); dirty = true; }
+  }
+  dgWifiNow = 0;
+  dg.tgNow = 0;
+  if (t && (dirty || !dg.ok || t - dg.ok >= DIAG_SAVE_S)) {
+    dg.ok = t;
+    prefs.putUInt("dgOk", t);
+  }
+}
+
+String diagTime(uint32_t e) {
+  time_t tt = (time_t)e;
+  struct tm tm;
+  localtime_r(&tt, &tm);
+  char b[48];
+  if (en()) {
+    static const char* mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    snprintf(b, sizeof(b), "%s %d %02d:%02d", mon[tm.tm_mon % 12], tm.tm_mday, tm.tm_hour, tm.tm_min);
+  } else {
+    snprintf(b, sizeof(b), "%d월 %d일 %02d:%02d", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
+  }
+  return String(b);
+}
+
+String diagSpan(uint32_t s) {
+  uint32_t d = s / 86400, h = s / 3600 % 24, m = s / 60 % 60;
+  String r;
+  if (en()) {
+    if (d) r += String(d) + "d ";
+    if (d || h) r += String(h) + "h ";
+    r += String(m) + "m";
+  } else {
+    if (d) r += String(d) + "일 ";
+    if (d || h) r += String(h) + "시간 ";
+    r += String(m) + "분";
+  }
+  return r;
+}
+
+const char* wifiReasonText(uint8_t r) {
+  switch (r) {
+    case 201: case 210: case 211: case 212: return L("공유기를 못 찾음", "router not found");
+    case 200:                               return L("신호가 끊김", "beacon lost");
+    case 2: case 15: case 23: case 202: case 204:
+                                            return L("인증 단계 실패", "authentication failed");
+    case 203: case 205:                     return L("접속 실패", "connection failed");
+    case 4: case 34: case 39:               return L("응답 없음", "no response");
+    case 47:                                return L("공유기가 끊음", "disconnected by the router");
+    default:                                return L("기타", "other");
+  }
+}
+
+void diagAdd(String& s, uint16_t v, const char* ko, const char* enText) {
+  if (!v) return;
+  if (s.length()) s += ", ";
+  s += String(L(ko, enText)) + " " + String(v);
+}
+
+// 첫 정상 연결 때: 마지막 정상 연결 뒤 있었던 일. 별일 없었으면 빈 문자열
+String diagReport(uint32_t t) {
+  if (!dg.ok || !t || t < dg.ok) return "";
+  const uint32_t gap = t - dg.ok;
+  uint16_t pow = dg.pow, brn = dg.brn, crash = dg.crash, usb = dg.usb, stW = dg.stW, stT = dg.stT, oth = dg.oth;
+  uint16_t between = dg.boot;              // 이번 부팅은 빼고 셈
+  if (dg.counted) {
+    if (between) between--;
+    if (dg.cat == DG_POW && pow) pow--;
+    if (dg.cat == DG_BRN && brn) brn--;
+    if (dg.cat == DG_CRASH && crash) crash--;
+    if (dg.cat == DG_USB && usb) usb--;
+    if (dg.cat == DG_STW && stW) stW--;
+    if (dg.cat == DG_STT && stT) stT--;
+    if (dg.cat == DG_OTH && oth) oth--;
+  }
+  if (gap < DIAG_SHOW_S && !between) return "";
+
+  String s = L("[진단 기록]", "[Diagnostics]");
+  s += String(L("\n마지막 정상 연결: ", "\nLast good connection: ")) + diagTime(dg.ok) +
+       L("쯤 (", " (about ") + diagSpan(gap) + L(" 전)", " ago)");
+  if (!between) {
+    s += L("\n그 사이 재시작: 없음", "\nRestarts in between: none");
+  } else {
+    String parts;
+    diagAdd(parts, pow, "전원 들어옴", "power-on");
+    diagAdd(parts, brn, "전압 떨어짐", "voltage dip");
+    diagAdd(parts, crash, "오류", "error");
+    diagAdd(parts, usb, "USB 리셋", "USB reset");
+    diagAdd(parts, stW, "와이파이 30분 안 됨", "no Wi-Fi 30 min");
+    diagAdd(parts, stT, "텔레그램 30분 안 됨", "no Telegram 30 min");
+    diagAdd(parts, oth, "기타", "other");
+    s += String(L("\n그 사이 재시작: ", "\nRestarts in between: ")) + String(between) + L("번", "");
+    if (between >= DIAG_MAX_BOOT - 1) s += L(" 이상", "+");
+    if (parts.length()) s += " (" + parts + ")";
+  }
+  if (dg.seen > dg.ok)
+    s += String(L("\n끊긴 뒤 보드가 돌던 마지막 시각: ", "\nModule last seen running: ")) + diagTime(dg.seen) + L("쯤", "");
+  if (dg.run >= 10)
+    s += String(L("\n연결 없이 가장 오래 켜져 있던 시간: ", "\nLongest run without connection: ")) + diagSpan((uint32_t)dg.run * 60);
+  if (dg.wifi)
+    s += String(L("\n마지막 와이파이 끊김 이유: ", "\nLast Wi-Fi drop reason: ")) + wifiReasonText(dg.wifi) + " (" + String(dg.wifi) + ")";
+  if (dg.tg)
+    s += String(L("\n마지막 텔레그램 오류 코드: ", "\nLast Telegram error code: ")) + String(dg.tg);
+  return s;
+}
+
+// loop에서: 정상/끊김이 바뀔 때 처리하고, 10분마다 저장
+void diagTick() {
+  const uint32_t nowMs = millis();
+  const bool ok = tgLastCode == 200 && tgOkAt && nowMs - tgOkAt < 60000;
+  const uint32_t t = nowEpoch();
+  if (ok != dg.online) {
+    dg.online = ok;
+    if (ok) {
+      if (!dg.reported) {
+        dg.reported = true;
+        diagNote = diagReport(t);
+        if (diagNote.length()) logf("[Diag] back after %lu min, %u restarts in between", (unsigned long)((t - dg.ok) / 60), (unsigned)(dg.boot - (dg.counted ? 1 : 0)));
+      }
+      diagClear(t);
+    } else {
+      dg.offAt = nowMs;
+    }
+    dg.tick = nowMs;
+    return;
+  }
+  if (nowMs - dg.tick < DIAG_SAVE_S * 1000UL) return;
+  dg.tick = nowMs;
+  if (!ok) diagSaveOffline();
+  else if (t && dg.ok && t - dg.ok >= DIAG_SAVE_S) {
+    dg.ok = t;
+    prefs.putUInt("dgOk", t);
+  }
 }
 
 // ===================== setup / loop =====================
@@ -1776,11 +2042,13 @@ void setup() {
   lk.hold = lockArmed();                   // PIN이 있는 보드: 원래 와이파이에 붙을 때까지 잠깐 잠금 (손에 넣자마자 바꿔치기 방지)
   if (lk.pinFail >= PIN_TRIES && lk.pinFail % PIN_TRIES == 0) startPinBlock();   // 막혀 있던 중이면 다시 막음
   otaBootCheck();                          // 지난 원격 업데이트 결과 (성공/롤백) 정리
+  diagBoot();                              // 진단 기록: 이번 부팅 이유를 셈
 
   WiFi.persistent(false);                  // 와이파이 정보는 우리 설정에만 저장
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("pc-power");
   WiFi.setAutoReconnect(true);
+  WiFi.onEvent(onWifiEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);   // 진단 기록: 끊긴 이유
   wifiBegin();
 
   configTzTime("KST-9", "kr.pool.ntp.org", "time.google.com", "pool.ntp.org");
@@ -1824,11 +2092,15 @@ void loop() {
     }
   }
 
+  diagTick();                              // 진단 기록 (첫 정상 연결 때 diagNote를 만듦)
+
   if (tgReady && !bootNotified && cfg.owner.length() && tgLastCode == 200) {
     bootNotified = true;
-    if (otaNote.length()) send(otaNote + "\n" + statusText(), kbMain());
-    else send(String(L("보드가 다시 켜졌어요: ", "The module restarted: ")) + resetReasonText() + "\n" + statusText(), kbMain());
+    String extra = diagNote.length() ? "\n\n" + diagNote : String();
+    if (otaNote.length()) send(otaNote + "\n" + statusText() + extra, kbMain());
+    else send(String(L("보드가 다시 켜졌어요: ", "The module restarted: ")) + resetReasonText() + "\n" + statusText() + extra, kbMain());
     otaNote = "";
+    diagNote = "";
   }
 
   if (tgReady && bootNotified && tgLastCode == 200 && pinPromptDue) {
