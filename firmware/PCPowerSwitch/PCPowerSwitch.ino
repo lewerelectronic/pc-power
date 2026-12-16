@@ -76,8 +76,8 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.4.4";
-static const bool FW_STABLE = false;         // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
+static const char* FW_VERSION = "2.5.0";
+static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 // 주소, 설정 저장 이름(prefs "pcpower")은 이름이 '켜 Kit'으로 바뀌어도 그대로 둠 → 예전 보드가 업데이트해도 설정과 링크 유지
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
 static const char* PAD_PREFIX = "https://lewerelectronic.github.io/pc-power/pad/";       // 🖱️ 링크는 이 주소만
