@@ -1,0 +1,66 @@
+import os, sys, subprocess, time, shutil
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCS = os.path.join(HERE, "..", "..", "docs")
+CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+from playwright.sync_api import sync_playwright
+srv = subprocess.Popen([sys.executable, "-m", "http.server", "8767", "-d", DOCS], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1); errors = []; fails = []
+def check(ok, what):
+    print(("PASS " if ok else "FAIL ") + what)
+    if not ok: fails.append(what)
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]) if CHROME else p.chromium.launch()
+        for loc in ("ko-KR", "en-US"):
+            pg = b.new_page(viewport={"width": 900, "height": 1000}, locale=loc)
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            pg.on("dialog", lambda d: d.accept())
+            pg.add_init_script(path=os.path.join(HERE, "mock.js"))
+            pg.add_init_script("try{localStorage.clear()}catch(e){}")
+            pg.goto("http://localhost:8767/index.html#settings")
+            pg.wait_for_timeout(600)
+            pg.click("#connectBtn")
+            pg.wait_for_function("!document.getElementById('wifiBtn').disabled", timeout=8000)
+            txt = lambda i: pg.text_content("#" + i)
+            ko = loc == "ko-KR"
+            check(("잠김" if ko else "Locked") in txt("sLock"), f"[{loc}] status shows locked: {txt('sLock')}")
+            # pair while locked (idle) → PIN message → unlock → retried
+            pg.click("#pairBtn")
+            pg.wait_for_function("document.getElementById('pairMsg').textContent.includes('PIN')", timeout=5000)
+            m = txt("pairMsg")
+            check(("60일" in m) if ko else ("60 days" in m), f"[{loc}] pair locked: reason shown")
+            check(("기기 지우기" in m) if ko else ("Erase device" in m), f"[{loc}] fallback (erase install) explained")
+            check("<b>" not in m, f"[{loc}] no raw HTML tags in the message")
+            n = pg.evaluate("window.__sent.filter(c => c === 'pair').length")
+            pg.evaluate("window.__unlock()")
+            pg.wait_for_function("!document.getElementById('pairBox').classList.contains('hidden')", timeout=5000)
+            check(pg.evaluate("window.__sent.filter(c => c === 'pair').length") == n + 1, f"[{loc}] PIN unlock event → pair retried, QR shown")
+            pg.wait_for_timeout(500)
+            check(("풀림" in txt("sLock")) if ko else ("Unlocked" in txt("sLock")), f"[{loc}] status refreshed to unlocked: {txt('sLock')}")
+            # boot hold: auto retry until released
+            pg.evaluate("window.__state.why = 'boot'")
+            pg.click("#unpairBtn")
+            pg.wait_for_function("document.getElementById('advMsg').textContent.length > 0", timeout=5000)
+            check(("막 켜져서" in txt("advMsg")) if ko else ("just started" in txt("advMsg")), f"[{loc}] boot hold: waiting message")
+            pg.evaluate("window.__state.why = ''")
+            pg.wait_for_function("window.__sent.filter(c => c === 'unpair').length >= 2", timeout=8000)
+            check(True, f"[{loc}] boot hold: retried automatically after a few seconds")
+            # wifi with retry seconds (first 2 min)
+            pg.evaluate("window.__state.why = 'wifichg'; window.__state.wifiRetry = 2")
+            pg.fill("#ssidInput", "NewAP"); pg.fill("#passInput", "password123"); pg.click("#wifiBtn")
+            pg.wait_for_function("document.getElementById('wifiMsg').textContent.includes('2')", timeout=5000)
+            print("  wifi retry msg:", txt("wifiMsg"))
+            pg.evaluate("window.__state.why = ''; window.__state.wifiRetry = 0")
+            pg.wait_for_function("window.__sent.filter(c => c === 'wifi').length >= 2", timeout=8000)
+            check(True, f"[{loc}] wifi: retried after the board's retry seconds")
+            # no PIN → hint visible
+            pg.evaluate("window.__state.pin = false; window.__state.tg.owner = true"); pg.click("#refreshBtn"); pg.wait_for_timeout(600)
+            check(pg.is_visible("#pinNeed") and "/pin" in txt("pinNeed"), f"[{loc}] no PIN: /pin hint shown")
+            check(pg.locator("text=BOOT 버튼을 3초").count() == 0 and pg.locator("text=10분 동안 열려요").count() == 0, f"[{loc}] no leftover BOOT 3 s / Allow texts on settings tab")
+            pg.screenshot(path=os.path.join(HERE, f"settings_{loc}.png"), full_page=False)
+            pg.close()
+        b.close()
+finally:
+    srv.terminate()
+print("errors:", errors)
+print("LOCK UI", "PASS" if not fails and not errors else "FAIL")

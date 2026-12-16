@@ -6,3 +6,15 @@ pc-agent/dist/
 pc-agent/*.spec
 pc-agent/app.ico
 __pycache__/
+
+# tests
+tests/fwsim/sim
+tests/fwsim/*.o
+tests/fwsim/fw.cpp
+tests/fwsim/fw_in.cpp
+tests/fwsim/fw_pre.cpp
+tests/fwsim/.deps/
+tests/fwsim/fixtures/unsigned.bin
+tests/fwsim/fixtures/tampered.bin
+tests/fwsim/fixtures/otherkey.bin
+tests/settings/*.png
