@@ -319,13 +319,32 @@
     ready.catch(() => {});
     return { ready, close: () => ctrl.abort() };
   }
-  const publish = async (text) => { const r = await fetch(`${NTFY}/${topic}`, { method: "POST", body: text, cache: "no-store" }); if (!r.ok) throw err("net"); };
-  // 후보 모으기: 다 모이거나, 바깥 주소(srflx)를 하나 받고 0.3초 지나거나, 최대 ms
-  const gathered = (pc, ms) => new Promise((res) => {
+  // 요청은 정해진 시간 안에 끝나야 함. 폰이 잠겼다 깨거나 와이파이↔5G로 바뀌는 순간 보낸 요청은 답이 영영 안 올 수 있어서
+  // (안 끊으면 연결 시도가 거기서 멈춰 다시 시도도 안 함). 처음엔 5초, 연달아 실패하면 8초, 11초…최대 12초까지 늘림
+  // (느린 망에서 멀쩡한 요청까지 끊어 계속 실패하는 걸 막으려고)
+  const netWait = () => Math.min(5000 + fails * 3000, 12000);
+  const publish = async (text) => {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), netWait());
+    try {
+      const r = await fetch(`${NTFY}/${topic}`, { method: "POST", body: text, cache: "no-store", signal: ac.signal });
+      if (!r.ok) throw err("net");
+    } catch (e) { throw (e && typeof e.code === "string") ? e : err("net"); }   // AbortError는 숫자 code(20)라 따로
+    finally { clearTimeout(t); }
+  };
+  // 후보 모으기: 다 모이거나 최대 ms.
+  // 중계(TURN)를 쓸 땐 중계 후보가 올 때까지 기다림. 5G에선 바깥 주소(srflx)보다 늦게 와서, 먼저 보내면 중계 없이 나가 연결이 안 됨
+  // 중계가 없으면 바깥 주소를 하나 받고 0.3초 뒤
+  const candType = (c) => c.type || (/ typ (\w+)/.exec(c.candidate || "") || [])[1];
+  const gathered = (pc, ms, wantRelay) => new Promise((res) => {
     if (pc.iceGatheringState === "complete") return res();
-    const t = setTimeout(res, ms);
-    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
-    pc.addEventListener("icecandidate", (e) => { if (e.candidate && e.candidate.type === "srflx") setTimeout(res, 300); });
+    let soon = 0;
+    const done = () => { clearTimeout(t); clearTimeout(soon); res(); };
+    const t = setTimeout(done, ms);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") done(); });
+    pc.addEventListener("icecandidate", (e) => {
+      if (!e.candidate) return done();
+      if (candType(e.candidate) === (wantRelay ? "relay" : "srflx")) { clearTimeout(soon); soon = setTimeout(done, 300); }
+    });
   });
   const opened = (ch) => new Promise((res, rej) => {
     if (ch.readyState === "open") return res();
@@ -335,6 +354,8 @@
 
   let pc = null, ctl = null, mv = null, live = false, busy = false, dead = false;
   let retry = 1000, timer = 0, fails = 0, lastPong = 0;
+  let gen = 0, busySince = 0;            // 연결 시도 번호, 시작 시각 (멈춘 시도는 새 시도가 넘겨받음)
+  const STUCK_MS = 45000;
   const setStatus = (txt, cls) => { $("status").textContent = txt; $("dot").className = cls || ""; if (cls !== "ok") $("rtt").textContent = ""; };
   const showMsg = (txt, canRetry, canRelink) => {
     $("msgText").textContent = txt || ""; $("msg").classList.toggle("show", !!txt);
@@ -388,32 +409,39 @@
 
   let sid = "";
   async function connect() {
-    if (busy || dead || live) return;
-    busy = true; clearTimeout(timer);
+    if (dead || live) return;
+    if (busy && Date.now() - busySince < STUCK_MS) return;
+    const my = ++gen;
+    busy = true; busySince = Date.now(); clearTimeout(timer);
+    const still = () => { if (my !== gen) throw err("stale"); };      // 더 새로운 시도가 시작됐으면 이 시도는 조용히 접음
     let sub = null;
     try {
       if (!key) await setup();
+      still();
       setStatus(S.finding);
-      sid = hex(crypto.getRandomValues(new Uint8Array(8)));
+      const mySid = sid = hex(crypto.getRandomValues(new Uint8Array(8)));
       let gotAnswer, gotIce;
       const answer = new Promise((res) => { gotAnswer = res; });
       const iceReply = new Promise((res) => { gotIce = res; });
       sub = subscribe(async (text) => {
         try {
           const m = await unseal(text);
-          if (m.f !== "pc" || m.s !== sid) return;
+          if (m.f !== "pc" || m.s !== mySid) return;
           if (m.k === "ice") gotIce(m); else gotAnswer(m);
         } catch (e) {}
       });
-      await withTimeout(sub.ready, 10000, "net");
+      await withTimeout(sub.ready, netWait(), "net");
+      still();
       // 1) hello → PC가 중계(TURN) 출입증을 줌 (중계를 안 켰으면 빈 목록, 예전 PC 프로그램은 답 없음 → 그냥 진행)
-      await publish(await seal({ k: "hello", s: sid, f: "pad", ts: Date.now() }));
+      await publish(await seal({ k: "hello", s: mySid, f: "pad", ts: Date.now() }));
+      still();
       let relayIce = [], newCaps = new Set();
       try {
         const r = await withTimeout(iceReply, 5000, "nohello");
         relayIce = Array.isArray(r.ice) ? r.ice : [];
         if (Array.isArray(r.caps)) newCaps = new Set(r.caps.filter((x) => typeof x === "string"));
       } catch (x) {}
+      still();
       caps = newCaps; renderHint();
       $("upd").classList.toggle("on", !caps.has("drag"));
       teardown();
@@ -437,21 +465,28 @@
       };
       ctl.onclose = () => { if (pc === mine) lost(); };
       pc.onconnectionstatechange = () => { if (pc === mine && pc.connectionState === "failed") lost(); };
-      await pc.setLocalDescription(await pc.createOffer());
-      await gathered(pc, 2500);
-      await publish(await seal({ k: "offer", s: sid, f: "pad", ts: Date.now(), sdp: pc.localDescription.sdp }));
+      await withTimeout(pc.createOffer().then((o) => mine.setLocalDescription(o)), 10000, "p2p");
+      still();
+      await gathered(pc, relayIce.length ? 4000 : 2500, relayIce.length > 0);
+      still();
+      await publish(await seal({ k: "offer", s: mySid, f: "pad", ts: Date.now(), sdp: pc.localDescription.sdp }));
+      still();
       const ans = await withTimeout(answer, relayIce.length ? 15000 : 12000, "nopc");
+      still();
       sub.close(); sub = null;
       if (ans.k !== "answer") throw err("pcerr");
       setStatus(S.direct);
-      await pc.setRemoteDescription({ type: "answer", sdp: ans.sdp });
+      await withTimeout(pc.setRemoteDescription({ type: "answer", sdp: ans.sdp }), 10000, "p2p");
+      still();
       await withTimeout(opened(ctl), 15000, "p2p");
+      still();
       live = true; fails = 0; retry = 1000; lastPong = Date.now();
       setStatus(S.connected, "ok"); showMsg("");
       send({ t: "p", n: Date.now() });
       showRoute(pc);
     } catch (e) {
-      const code = (e && e.code) || "net";
+      const code = (e && typeof e.code === "string" && e.code) || "net";     // 브라우저 오류(DOMException)는 숫자 code
+      if (code === "stale" || my !== gen) return;      // 새 시도가 페이지를 맡았으니 아무것도 건드리지 않음
       if (code === "p2p" && pc && key) {
         try { const d = await iceDiag(pc); await withTimeout(publish(await seal({ k: "diag", s: sid, f: "pad", ts: Date.now(), d })), 4000, "net"); } catch (x) {}
       }
@@ -467,7 +502,7 @@
       if (auto) schedule(code === "net" ? retry : 4000);
     } finally {
       if (sub) sub.close();
-      busy = false;
+      if (my === gen) busy = false;
     }
   }
   function lost() {
@@ -517,9 +552,11 @@
     send({ t: "p", n: Date.now() });
     if (Date.now() - lastPong > 9000) lost();             // 응답 없는 연결 정리
   }, 2000);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !live && !dead) { fails = 0; retry = 1000; connect(); }
-  });
+  // 다시 볼 때, 인터넷이 다시 잡혔을 때(와이파이↔5G), 뒤로 가기 저장본에서 돌아왔을 때 → 바로 다시 연결
+  const wake = () => { if (!live && !dead) { fails = 0; retry = 1000; connect(); } };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+  window.addEventListener("online", wake);
+  window.addEventListener("pageshow", (e) => { if (e.persisted) wake(); });
   connect();
 
   const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
