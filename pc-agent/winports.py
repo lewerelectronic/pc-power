@@ -4,7 +4,7 @@
 방법: 시스템의 모든 핸들 목록(NtQuerySystemInformation) → 파일 종류 핸들만 → 그 프로세스에서 복사해 와서
 이름(NtQueryObject)이 COM 포트의 장치 이름(\\Device\\USBSER000 같은 것)과 같은지 비교.
 이름 묻기가 드물게 멈출 수 있어서(다른 프로그램이 그 핸들로 막히는 읽기를 하는 중일 때) 따로 스레드에서
-하나씩 묻고, 하나라도 오래 걸리면 거기서 그만둠 (찾은 데까지만 돌려줌). 아무것도 바꾸지 않음.
+하나씩 묻고, 오래 걸리면 그 스레드는 버리고 다음으로 (4번 멈추면 그만, 찾은 데까지만 돌려줌). 아무것도 바꾸지 않음.
 """
 import ctypes
 import logging
@@ -110,19 +110,55 @@ def _handle_table():
     raise OSError("handle table too large")
 
 
-def _file_type_index(table):
-    """우리가 연 파일 핸들(NUL)의 종류 번호 = 파일 종류."""
+def _snapshot():
+    """(핸들 목록, 파일 종류 번호). NUL을 먼저 열어 두고 목록을 찍어야 그 핸들이 목록에 들어 있음."""
     h = _k32.CreateFileW("\\\\.\\NUL", 0x80000000, 3, None, 3, 0, None)
-    if not h or h == INVALID_HANDLE:
-        return None
+    ok = h and h != INVALID_HANDLE
     try:
-        me = os.getpid()
-        for e in table:
-            if e.Pid == me and e.Handle == h:
-                return e.TypeIndex
+        table, keep = _handle_table()
+        ftype = None
+        if ok:
+            me = os.getpid()
+            for e in table:
+                if e.Pid == me and e.Handle == h:
+                    ftype = e.TypeIndex
+                    break
+        return table, keep, ftype
     finally:
-        _k32.CloseHandle(h)
-    return None
+        if ok:
+            _k32.CloseHandle(h)
+
+
+class _Asker:
+    """이름 묻기 전용 스레드. 멈추면 그 스레드는 버리고 새로 만듦 (그 핸들도 못 닫고 남김)."""
+
+    def __init__(self):
+        self.go, self.done = threading.Event(), threading.Event()
+        self.h = self.out = None
+        threading.Thread(target=self._run, name="ports-query", daemon=True).start()
+
+    def _run(self):
+        while True:
+            self.go.wait()
+            self.go.clear()
+            h = self.h
+            if h is None:
+                return
+            try:
+                self.out = _query_name(h)
+            except Exception:
+                self.out = None
+            self.done.set()
+
+    def ask(self, h, timeout):
+        self.h, self.out = h, None
+        self.done.clear()
+        self.go.set()
+        return self.done.wait(timeout)
+
+    def stop(self):
+        self.h = None
+        self.go.set()
 
 
 def _query_name(h):
@@ -150,41 +186,26 @@ def _exe_name(pid):
         _k32.CloseHandle(h)
 
 
-def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, table=None):
+def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, max_hung=4):
     """nt_name(\\Device\\…)을 열고 있는 [(pid, 실행 파일 이름)]. 시간 안에 다 못 보면 찾은 데까지만."""
     if not IS_WIN or not nt_name:
         return []
+    t0 = time.monotonic()
     _enable_debug_privilege()
-    table, _keep = table or _handle_table()
-    ftype = _file_type_index(table)
+    table, _keep, ftype = _snapshot()
+    if ftype is None:
+        log.info("handle search: file type not found, checking every handle")
     me = os.getpid()
     cur = _k32.GetCurrentProcess()
     want = nt_name.lower()
     found, procs = {}, {}
-    q_in, q_out = [None], [None]
-    ev_go, ev_done = threading.Event(), threading.Event()
-
-    def worker():                                 # 이름 묻기 전용 (멈추면 이 스레드만 남음)
-        while True:
-            ev_go.wait()
-            ev_go.clear()
-            h = q_in[0]
-            if h is None:
-                return
-            try:
-                q_out[0] = _query_name(h)
-            except Exception:
-                q_out[0] = None
-            ev_done.set()
-
-    threading.Thread(target=worker, name="ports-query", daemon=True).start()
-    end = time.monotonic() + budget_s
-    checked = 0
-    hung = False
+    asker = _Asker()
+    end = t0 + budget_s
+    checked = hung = 0
     try:
         for e in table:
             if time.monotonic() > end:
-                log.info("handle search stopped at the time limit (%d checked)", checked)
+                log.info("handle search stopped at the time limit")
                 break
             pid = e.Pid
             if pid in (0, 4, me) or (ftype is not None and e.TypeIndex != ftype):
@@ -198,24 +219,25 @@ def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, table=None):
             if not _k32.DuplicateHandle(ph, e.Handle, cur, ctypes.byref(dup), 0, False, DUPLICATE_SAME_ACCESS):
                 continue
             checked += 1
-            q_in[0], q_out[0] = dup.value, None
-            ev_done.clear()
-            ev_go.set()
-            if not ev_done.wait(per_query_s):
-                log.info("handle search stopped: a name query hung (pid %d)", pid)
-                hung = True
-                break                              # 그 핸들은 못 닫음 (스레드가 쥐고 있음)
+            if not asker.ask(dup.value, per_query_s):
+                hung += 1                          # 막히는 읽기 중인 파이프 같은 것. 이 핸들은 못 닫음
+                asker.stop()                       # 풀리면 끝나게
+                if hung >= max_hung:
+                    log.info("handle search stopped: %d name queries hung", hung)
+                    break
+                asker = _Asker()
+                continue
             _k32.CloseHandle(dup)
-            name = q_out[0]
+            name = asker.out
             if name and name.lower() == want and pid not in found:
                 found[pid] = _exe_name(pid)
     finally:
-        if not hung:
-            q_in[0] = None
-            ev_go.set()                            # 일꾼 스레드 끝내기
+        asker.stop()
         for ph in procs.values():
             if ph:
                 _k32.CloseHandle(ph)
+    log.info("handle search: %d handles, file type %s, %d checked, %d hung, %d found, %.1fs",
+             len(table), ftype, checked, hung, len(found), time.monotonic() - t0)
     return sorted(found.items())
 
 

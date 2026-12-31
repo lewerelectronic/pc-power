@@ -55,14 +55,16 @@ import winports  # noqa: E402
 nt = winports.nt_device_name("NUL")
 print("NUL ->", nt)
 assert nt and nt.lower().endswith("\\null"), nt
-holder = subprocess.Popen([sys.executable, "-c", "import sys,time; f=open(r'\\\\.\\NUL','rb'); print('open', flush=True); time.sleep(120)"],
+import logging  # noqa: E402
+logging.basicConfig(level=logging.INFO, format="  %(name)s: %(message)s")
+holder = subprocess.Popen([sys.executable, "-c", "import os,time; f=open(r'\\\\.\\NUL','rb'); print(os.getpid(), flush=True); time.sleep(120)"],
                           stdout=subprocess.PIPE, text=True)
-assert holder.stdout.readline().strip() == "open"
+hpid = int(holder.stdout.readline())               # 파이썬 실행기가 진짜 파이썬을 따로 띄우는 경우도 있어서 자식이 직접 알려 줌
 t0 = time.time()
 found = winports.device_holders(nt, budget_s=60)
-print(f"holders of {nt}: {found[:5]} ({time.time() - t0:.1f}s)")
+print(f"holders of {nt} (want {hpid}): {found[:5]} ({time.time() - t0:.1f}s)")
 holder.kill()
-assert any(pid == holder.pid for pid, _ in found), found
+assert any(pid == hpid for pid, _ in found), found
 print("port holder lookup OK")
 print("autostart:", winsys.autostart_enabled())
 print("firewall rule (UDP):", winsys.firewall_rule_ok())
