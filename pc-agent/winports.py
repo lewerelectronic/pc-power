@@ -186,8 +186,13 @@ def _exe_name(pid):
         _k32.CloseHandle(h)
 
 
-def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, max_hung=4):
-    """nt_name(\\Device\\…)을 열고 있는 [(pid, 실행 파일 이름)]. 시간 안에 다 못 보면 찾은 데까지만."""
+# 이름 묻기가 잘 멈추는 접근 권한 (동기식 파이프에서 흔함). 맨 뒤로 미룸. COM 포트(읽기+쓰기)도 0x12019F라 빼지는 않음
+RISKY_ACCESS = {0x0012019F, 0x001A019F, 0x00120189, 0x00100000, 0x0016019F}
+
+
+def device_holders(nt_name, budget_s=20.0, per_query_s=0.5, max_hung=40):
+    """nt_name(\\Device\\…)을 열고 있는 [(pid, 실행 파일 이름)]. 시간 안에 다 못 보면 찾은 데까지만.
+    멈춘 이름 묻기 스레드가 남을 수 있어서, 오래 사는 프로세스에선 port_holders(따로 프로세스)로 부를 것."""
     if not IS_WIN or not nt_name:
         return []
     t0 = time.monotonic()
@@ -196,6 +201,11 @@ def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, max_hung=4):
     if ftype is None:
         log.info("handle search: file type not found, checking every handle")
     me = os.getpid()
+    cands = [(e.Access in RISKY_ACCESS, e.Pid, e.Handle) for e in table
+             if e.Pid not in (0, 4, me) and (ftype is None or e.TypeIndex == ftype)]
+    n_all = len(table)
+    del table, _keep
+    cands.sort(key=lambda c: c[0])                 # 안전한 것 먼저 (정렬은 안정적이라 그 안에선 순서 유지)
     cur = _k32.GetCurrentProcess()
     want = nt_name.lower()
     found, procs = {}, {}
@@ -203,20 +213,17 @@ def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, max_hung=4):
     end = t0 + budget_s
     checked = hung = 0
     try:
-        for e in table:
+        for _risky, pid, handle in cands:
             if time.monotonic() > end:
                 log.info("handle search stopped at the time limit")
                 break
-            pid = e.Pid
-            if pid in (0, 4, me) or (ftype is not None and e.TypeIndex != ftype):
-                continue
             if pid not in procs:
                 procs[pid] = _k32.OpenProcess(PROCESS_DUP_HANDLE, False, pid) or None
             ph = procs[pid]
             if not ph:
                 continue
             dup = wt.HANDLE()
-            if not _k32.DuplicateHandle(ph, e.Handle, cur, ctypes.byref(dup), 0, False, DUPLICATE_SAME_ACCESS):
+            if not _k32.DuplicateHandle(ph, handle, cur, ctypes.byref(dup), 0, False, DUPLICATE_SAME_ACCESS):
                 continue
             checked += 1
             if not asker.ask(dup.value, per_query_s):
@@ -236,15 +243,56 @@ def device_holders(nt_name, budget_s=20.0, per_query_s=1.0, max_hung=4):
         for ph in procs.values():
             if ph:
                 _k32.CloseHandle(ph)
-    log.info("handle search: %d handles, file type %s, %d checked, %d hung, %d found, %.1fs",
-             len(table), ftype, checked, hung, len(found), time.monotonic() - t0)
+    log.info("handle search: %d handles, file type %s, %d candidates, %d checked, %d hung, %d found, %.1fs",
+             n_all, ftype, len(cands), checked, hung, len(found), time.monotonic() - t0)
     return sorted(found.items())
 
 
-def port_holders(com, budget_s=20.0):
-    """"COM4"를 쥔 [(pid, 이름)]. 윈도우가 아니거나 못 찾으면 []."""
+def holders_main(com, out_path, budget_s=20.0):
+    """agent.py --port-holders COM4 <파일> 로 불림 (따로 띄운 프로세스). 결과를 JSON으로 파일에."""
+    import json
     try:
-        return device_holders(nt_device_name(com), budget_s=budget_s)
+        found = device_holders(nt_device_name(com), budget_s=budget_s)
+    except Exception as e:
+        log.info("handle search failed: %s", e)
+        found = []
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump([[pid, name] for pid, name in found], f)
+
+
+def port_holders(com, budget_s=20.0, exe=None):
+    """"COM4"를 쥔 [(pid, 이름)]. 윈도우가 아니거나 못 찾으면 [].
+    찾기는 잠깐 띄운 우리 프로그램 프로세스에서 함 — 멈춘 스레드나 남의 파이프 핸들이 서비스에 남지 않게,
+    시간이 지나면 프로세스째 끝냄."""
+    if not IS_WIN or not com:
+        return []
+    import json
+    import subprocess
+    import tempfile
+    fd, out = tempfile.mkstemp(prefix="kyeo-ports-", suffix=".json")
+    os.close(fd)
+    try:
+        if exe:
+            cmd = [exe]
+        elif getattr(sys, "frozen", False):
+            cmd = [sys.executable]
+        else:
+            cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent.py")]
+        cmd += ["--port-holders", com, out]
+        try:
+            subprocess.run(cmd, timeout=budget_s + 20, creationflags=0x08000000,     # CREATE_NO_WINDOW
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            log.info("port holder lookup for %s took too long, stopped", com)
+            return []
+        with open(out, encoding="utf-8") as f:
+            data = f.read()
+        return [(int(pid), str(name)) for pid, name in json.loads(data)] if data else []
     except Exception as e:
         log.info("could not look up who holds %s: %s", com, e)
         return []
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass

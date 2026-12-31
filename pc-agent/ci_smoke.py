@@ -48,6 +48,7 @@ print("relay setting round-trip OK")
 assert "export class Room" in cfsetup.worker_source()
 
 # 포트를 쥔 프로그램 찾기 (1.6.1~): 자식 프로세스가 NUL 장치를 열어 두면 그 pid가 나와야 함
+import os  # noqa: E402
 import subprocess  # noqa: E402
 import time  # noqa: E402
 
@@ -63,9 +64,17 @@ hpid = int(holder.stdout.readline())               # 파이썬 실행기가 진�
 t0 = time.time()
 found = winports.device_holders(nt, budget_s=60)
 print(f"holders of {nt} (want {hpid}): {found[:5]} ({time.time() - t0:.1f}s)")
-holder.kill()
 assert any(pid == hpid for pid, _ in found), found
 print("port holder lookup OK")
+# 서비스가 쓰는 길: 따로 띄운 프로세스에서 찾기 (빌드된 exe가 있으면 그걸로)
+exe = os.path.abspath(os.path.join("dist", "PCRemoteTouchpad", "PCRemoteTouchpad.exe"))
+for how in ([exe] if os.path.exists(exe) else []) + [None]:
+    t0 = time.time()
+    found = winports.port_holders("NUL", exe=how)
+    print(f"port_holders via {'exe' if how else 'agent.py'}: {found[:5]} ({time.time() - t0:.1f}s)")
+    assert any(pid == hpid for pid, _ in found), found
+holder.kill()
+print("port holder lookup (helper process) OK")
 print("autostart:", winsys.autostart_enabled())
 print("firewall rule (UDP):", winsys.firewall_rule_ok())
 print("install dir:", winsys.install_dir())

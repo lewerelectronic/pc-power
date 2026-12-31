@@ -1023,8 +1023,13 @@ def main():
     p.add_argument("--mig", help=argparse.SUPPRESS)
     p.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--write-version", help=argparse.SUPPRESS)
+    p.add_argument("--port-holders", nargs=2, metavar=("COM", "OUT"), help=argparse.SUPPRESS)
     args = p.parse_args()
 
+    if args.port_holders:              # 보드 포트를 쥔 프로그램 찾기 (BoardSync가 잠깐 띄움, 진단용)
+        import winports
+        winports.holders_main(*args.port_holders)
+        return
     if args.write_version:             # 빌드 확인용
         with open(args.write_version, "w", encoding="utf-8") as f:
             f.write(VERSION)
