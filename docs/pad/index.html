@@ -35,6 +35,8 @@
   #msg { position:absolute; left:12px; right:12px; top:12px; padding:10px 12px; border-radius:12px;
     background:#7f1d1d; color:#fee2e2; font-size:14px; display:none; flex-direction:column; gap:10px; touch-action:auto; }
   #msg.show { display:flex; }
+  #msg #msgDetail { font-size:12px; opacity:.8; word-break:break-all; margin-top:-4px; }
+  #msg #msgDetail:empty { display:none; }
   #msg button { align-self:flex-start; background:#fee2e2; color:#7f1d1d; border:0; border-radius:10px; padding:8px 14px;
     font-size:14px; font-weight:600; }
   #rtt { color:#64748b; font-variant-numeric:tabular-nums; }
@@ -93,7 +95,7 @@
   <div id="pad">
     <div id="note"></div>
     <div id="hint"></div>
-    <div id="msg"><span id="msgText"></span><div class="btns"><button id="retry"></button><button id="relinkMsg" class="sub"></button></div></div>
+    <div id="msg"><span id="msgText"></span><small id="msgDetail"></small><div class="btns"><button id="retry"></button><button id="relinkMsg" class="sub"></button></div></div>
   </div>
   <div id="panel">
     <textarea id="text" rows="1"></textarea>
@@ -150,7 +152,7 @@
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const S = {
     ko: { finding:"PC 찾는 중…", direct:"직통 연결 중…", connected:"연결됨", lost:"끊겼어요, 다시 연결 중…",
-      again:"다시 연결 중…", off:"연결 안 됨", viaDirect:"직통", viaRelay:"중계",
+      again:"다시 연결 중…", off:"연결 안 됨", detail:"자세히", viaDirect:"직통", viaRelay:"중계",
       atLogin:"PC가 로그인 화면이에요. 로그인하면 조작할 수 있어요.<br><small>PC 트레이 메뉴에서 '로그인 화면에서도 조작'을 켜면 폰으로 PIN을 넣을 수 있어요.</small>",
       atLocked:"PC가 잠금 화면이거나 관리자 확인 창이 떠 있어서 조작할 수 없어요.",
       atPin:"로그인 화면이에요. ⌨ 입력에 PIN을 넣고 보내기를 눌러요 (비밀번호면 ⏎도). 입력한 글자는 저장되지 않아요.",
@@ -178,7 +180,7 @@
       invert:"스크롤 방향 반대로", done:"닫기",
       note:"와이파이가 달라도, 밖에서 모바일 데이터로도 연결돼요.<br>홈 화면에 추가하면 PC가 켜져 있을 때 아이콘만 눌러 바로 연결돼요.<br>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.<br>관리자 권한 창, 잠금 화면은 조작할 수 없어요.<br>재생, 10초, 전체 버튼은 유튜브 단축키(Space/J/L/F)를 보내요." },
     en: { finding:"Looking for your PC…", direct:"Connecting directly…", connected:"Connected", lost:"Disconnected, reconnecting…",
-      again:"Reconnecting…", off:"Not connected", viaDirect:"direct", viaRelay:"relay",
+      again:"Reconnecting…", off:"Not connected", detail:"Details", viaDirect:"direct", viaRelay:"relay",
       atLogin:"Your PC is on the sign-in screen. You can control it after signing in.<br><small>Turn on 'Control the sign-in screen too' in the PC tray menu to enter your PIN from the phone.</small>",
       atLocked:"Your PC is on the lock screen or showing an admin prompt, so it can't be controlled.",
       atPin:"Sign-in screen. Enter your PIN in ⌨ Type and tap Send (press ⏎ too for a password). What you type isn't saved.",
@@ -251,8 +253,10 @@
   const b64uDec = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "===".slice((s.length + 3) % 4); const bin = atob(s); return Uint8Array.from(bin, (c) => c.charCodeAt(0)); };
   const b64uEnc = (u8) => { let s = ""; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
   const pipe = async (u8, Stream, fmt) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new Stream(fmt))).arrayBuffer());
-  const err = (code) => Object.assign(new Error(code), { code });
-  const withTimeout = (p, ms, code) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(err(code)), ms))]);
+  // 오류: code = 화면 문구 종류, detail = 원인을 가르기 위한 실제 내용 (빨간 안내 밑에 작게 표시)
+  const err = (code, detail) => Object.assign(new Error(code), { code, detail });
+  const errName = (e) => (e ? (e.name || "Error") + (e.message ? ": " + e.message : "") : "?").slice(0, 120);
+  const withTimeout = (p, ms, code) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(err(code, `timeout ${ms / 1000}s`)), ms))]);
 
   // 링크 비밀값: 주소(#k=)로 왔으면 이 브라우저(또는 홈 화면 앱)에 저장하고 주소창에선 지움.
   // 주소에 없으면 저장된 것 → 홈 화면 아이콘으로 열어도 바로 연결. 아이폰 홈 화면 앱은 사파리와 저장 공간이 따로라 처음 한 번 붙여넣기.
@@ -299,7 +303,7 @@
     (async () => {
       try {
         const r = await fetch(`${NTFY}/${topic}/json`, { signal: ctrl.signal, cache: "no-store" });
-        if (!r.ok) throw err("net");
+        if (!r.ok) throw err("net", "HTTP " + r.status);
         const rd = r.body.getReader(); let buf = "";
         for (;;) {
           const { value, done } = await rd.read();
@@ -313,8 +317,8 @@
             else if (ev.event === "message") onMsg(ev.message);
           }
         }
-        ko(err("net"));
-      } catch (e) { ko(err("net")); }
+        ko(err("net", "stream closed"));
+      } catch (e) { ko(e && e.code === "net" ? e : err("net", errName(e))); }
     })();
     ready.catch(() => {});
     return { ready, close: () => ctrl.abort() };
@@ -327,8 +331,10 @@
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), netWait());
     try {
       const r = await fetch(`${NTFY}/${topic}`, { method: "POST", body: text, cache: "no-store", signal: ac.signal });
-      if (!r.ok) throw err("net");
-    } catch (e) { throw (e && typeof e.code === "string") ? e : err("net"); }   // AbortError는 숫자 code(20)라 따로
+      if (!r.ok) throw err("net", "HTTP " + r.status);
+    } catch (e) {     // AbortError는 숫자 code(20)라 문자열 code만 그대로 넘김
+      throw (e && typeof e.code === "string") ? e : err("net", ac.signal.aborted ? "timeout" : errName(e));
+    }
     finally { clearTimeout(t); }
   };
   // 후보 모으기: 다 모이거나 최대 ms.
@@ -357,8 +363,9 @@
   let gen = 0, busySince = 0;            // 연결 시도 번호, 시작 시각 (멈춘 시도는 새 시도가 넘겨받음)
   const STUCK_MS = 45000;
   const setStatus = (txt, cls) => { $("status").textContent = txt; $("dot").className = cls || ""; if (cls !== "ok") $("rtt").textContent = ""; };
-  const showMsg = (txt, canRetry, canRelink) => {
+  const showMsg = (txt, canRetry, canRelink, detail) => {
     $("msgText").textContent = txt || ""; $("msg").classList.toggle("show", !!txt);
+    $("msgDetail").textContent = txt && detail ? `(${S.detail}: ${detail})` : "";
     $("retry").style.display = canRetry ? "" : "none"; $("relinkMsg").style.display = canRelink ? "" : "none";
   };
 
@@ -414,7 +421,7 @@
     const my = ++gen;
     busy = true; busySince = Date.now(); clearTimeout(timer);
     const still = () => { if (my !== gen) throw err("stale"); };      // 더 새로운 시도가 시작됐으면 이 시도는 조용히 접음
-    let sub = null;
+    let sub = null, stage = "setup";      // 어느 단계에서 실패했는지 (안내 밑 자세히 줄에 표시)
     try {
       if (!key) await setup();
       still();
@@ -430,18 +437,25 @@
           if (m.k === "ice") gotIce(m); else gotAnswer(m);
         } catch (e) {}
       });
+      stage = "subscribe";
       await withTimeout(sub.ready, netWait(), "net");
       still();
+      stage = "hello";
       // 1) hello → PC가 중계(TURN) 출입증을 줌 (중계를 안 켰으면 빈 목록, 예전 PC 프로그램은 답 없음 → 그냥 진행)
       await publish(await seal({ k: "hello", s: mySid, f: "pad", ts: Date.now() }));
       still();
       let relayIce = [], newCaps = new Set();
       try {
         const r = await withTimeout(iceReply, 5000, "nohello");
-        relayIce = Array.isArray(r.ice) ? r.ice : [];
+        // 53번 포트 주소는 뺌: 크롬, 파이어폭스가 막는 포트라 쓸모없고 (클라우드플레어 안내), 브라우저에 따라 연결 준비가 통째로 실패할 수 있음
+        const no53 = (u) => !/:53(\?|$)/.test(String(u));
+        relayIce = (Array.isArray(r.ice) ? r.ice : [])
+          .map((x) => Object.assign({}, x, { urls: [].concat(x.urls || x.url || []).filter(no53) }))
+          .filter((x) => x.urls.length);
         if (Array.isArray(r.caps)) newCaps = new Set(r.caps.filter((x) => typeof x === "string"));
       } catch (x) {}
       still();
+      stage = "offer";
       caps = newCaps; renderHint();
       $("upd").classList.toggle("on", !caps.has("drag"));
       teardown();
@@ -469,13 +483,16 @@
       still();
       await gathered(pc, relayIce.length ? 4000 : 2500, relayIce.length > 0);
       still();
+      stage = "send offer";
       await publish(await seal({ k: "offer", s: mySid, f: "pad", ts: Date.now(), sdp: pc.localDescription.sdp }));
       still();
+      stage = "answer";
       const ans = await withTimeout(answer, relayIce.length ? 15000 : 12000, "nopc");
       still();
       sub.close(); sub = null;
       if (ans.k !== "answer") throw err("pcerr");
       setStatus(S.direct);
+      stage = "connect";
       await withTimeout(pc.setRemoteDescription({ type: "answer", sdp: ans.sdp }), 10000, "p2p");
       still();
       await withTimeout(opened(ctl), 15000, "p2p");
@@ -498,7 +515,9 @@
       // PC 응답 없음은 PC가 막 켜지는 중일 수 있어서 2분쯤 더 기다림
       const auto = code === "net" ? fails < 20 : code === "nopc" ? fails < 8 : fails < 3;
       setStatus(auto ? S.again : S.off, "bad");
-      showMsg(S[code] || S.net, !auto, code === "nopc");
+      // 자세히: 단계 / 실제 오류 (PC 응답 없음은 문구로 충분해서 뺌)
+      const why = (e && e.detail) || (e && typeof e.code === "string" ? "" : errName(e));
+      showMsg(S[code] || S.net, !auto, code === "nopc", code === "nopc" ? "" : stage + (why ? " / " + why : ""));
       if (auto) schedule(code === "net" ? retry : 4000);
     } finally {
       if (sub) sub.close();
