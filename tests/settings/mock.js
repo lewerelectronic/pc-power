@@ -34,6 +34,8 @@
   window.__lock = (why) => { state.why = why; push({ evt: 'locked', why }); };
   class FakePort {
     async open() {
+      window.__opens = (window.__opens || 0) + 1;
+      if (window.__portBusy) { window.__portBusy--; throw new DOMException('Failed to open serial port.', 'NetworkError'); }
       this.readable = new ReadableStream({ start(c) { controller = c; } });
       let buf = '';
       this.writable = new WritableStream({ write(chunk) {
@@ -41,10 +43,11 @@
         while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); handle(JSON.parse(l)); }
       } });
     }
-    async close() {}
+    async close() { window.__closes = (window.__closes || 0) + 1; }
     getInfo() { return { usbVendorId: 0x303a, usbProductId: 0x1001 }; }
   }
   const port = new FakePort(), serial = new EventTarget();
-  serial.requestPort = async () => port; serial.getPorts = async () => [port];
+  serial.requestPort = async () => { window.__asks = (window.__asks || 0) + 1; return port; };
+  serial.getPorts = async () => [port];
   Object.defineProperty(Navigator.prototype, 'serial', { get() { return serial; }, configurable: true });
 })();

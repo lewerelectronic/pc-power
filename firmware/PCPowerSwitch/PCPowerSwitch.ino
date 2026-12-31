@@ -74,9 +74,10 @@
 #error "An ESP32-C3 with USB Serial/JTAG is required for PC power detection"
 #endif
 #include "HWCDC.h"
+#include "hal/usb_serial_jtag_ll.h"         // USB 소프트 재연결 (D+ 풀업 끄고 켜기, 2.5.2~)
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.5.1";
+static const char* FW_VERSION = "2.5.2";
 static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 // 주소, 설정 저장 이름(prefs "pcpower")은 이름이 '켜 Kit'으로 바뀌어도 그대로 둠 → 예전 보드가 업데이트해도 설정과 링크 유지
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
@@ -164,6 +165,8 @@ uint32_t tgRetryAfterS = 0;   // 429 응답의 retry_after (초)
 uint32_t tgOkAt = 0;          // 마지막으로 텔레그램이 200을 준 시각
 uint32_t wifiOkAt = 0;        // 마지막으로 와이파이가 연결돼 있던 시각
 uint32_t serialAt = 0;        // 마지막 설정 페이지 요청 시각
+uint32_t usbQuietUntil = 0;   // USB를 다시 붙이는 중 (SOF가 잠깐 끊겨도 PC 꺼짐으로 안 봄)
+bool pcOnCache = false;       // 마지막으로 잰 PC 켜짐
 constexpr uint32_t RESTART_COMM = 0xC0AA5E01;
 constexpr uint32_t RESTART_OTA  = 0xC0AA5E02;
 constexpr uint32_t RESTART_COMM_TG = 0xC0AA5E03;   // 2.4.4~: 텔레그램 쪽이 안 돼서 (RESTART_COMM = 와이파이 쪽, 진단 기록용으로 나눔)
@@ -235,6 +238,37 @@ struct OldOwnerNote { String chat, text; } oldOwnerNote;   // 주인이 바뀐 �
 struct Agent { String pad; uint32_t at = 0; } agent;
 
 struct Pending { bool active; uint32_t due; bool expectOn; uint32_t offSince; } pending = {false, 0, false, 0};
+
+// ===================== USB 소프트 재연결 (2.5.2~) =====================
+// PC에서 어떤 프로그램이 보드의 USB 포트(COM)를 열어 놓고 안 놓으면 PC 프로그램이 터치패드 링크를 못 보내요.
+// 보드가 USB를 뽑았다 꽂은 것처럼 1초 끊었다 붙이면(D+ 풀업 끄기) 윈도우가 보드를 새로 인식하면서
+// 붙잡혀 있던 연결이 풀려요. 전원은 그대로라 재부팅이 아니에요.
+// 🖱️를 눌렀는데 PC는 켜져 있고, 이번 부팅에 소식을 보내던 PC 프로그램이 조용할 때만, 10분에 한 번까지.
+// 켜기/끄기 처리 중이거나 설정 페이지를 방금 쓴 동안엔 안 함.
+constexpr uint32_t USB_REPLUG_GAP_MS = 10UL * 60 * 1000;
+constexpr uint32_t USB_REPLUG_QUIET_MS = 8000;
+uint32_t usbReplugAt = 0;
+bool agentSeen = false;               // 이번 부팅에 PC 프로그램이 링크를 보낸 적 있음
+
+bool canUsbReplug() {
+  return agentSeen && !pending.active && !(serialAt && millis() - serialAt < 60000UL) &&
+         (!usbReplugAt || millis() - usbReplugAt >= USB_REPLUG_GAP_MS);
+}
+
+void usbReplug() {
+  logf("[USB] soft replug: the PC re-detects the module and lets go of stuck port handles");
+  usbQuietUntil = millis() + USB_REPLUG_QUIET_MS;
+  usb_serial_jtag_pull_override_vals_t off = {};
+  off.dp_pu = false;                  // D+ 풀업이 없으면 호스트는 장치가 빠진 걸로 봄
+  off.dm_pu = false;
+  off.dp_pd = true;
+  off.dm_pd = true;
+  usb_serial_jtag_ll_phy_enable_pull_override(&off);
+  delay(1000);
+  usb_serial_jtag_ll_phy_disable_pull_override();
+  usbReplugAt = millis();
+  usbQuietUntil = millis() + USB_REPLUG_QUIET_MS;
+}
 struct Confirm { bool active; long long msgId; uint32_t until; char action; } confirmState = {false, 0, 0, 0};
 
 bool wifiWasConnected = false;
@@ -279,12 +313,14 @@ void led(bool on) { digitalWrite(PIN_LED, on ? LOW : HIGH); }
 
 // USB SOF 패킷이 들어오는지 = PC(USB 호스트)가 켜져 있는지
 bool pcIsOn() {
+  if (alive(usbQuietUntil)) return pcOnCache;   // USB 소프트 재연결 중엔 마지막 값
   int hits = 0;
   for (int i = 0; i < 5; i++) {
     if (HWCDC::isPlugged()) hits++;
     delay(20);
   }
-  return hits >= 3;
+  pcOnCache = hits >= 3;
+  return pcOnCache;
 }
 
 void pressButton(uint32_t ms) {
@@ -836,6 +872,14 @@ void sendMouseLink() {
   if (!pcIsOn()) {
     agentClear();
     send(L("PC가 꺼져 있어요. 🟢 켜기로 먼저 켜 주세요.", "The PC is off. Turn it on with 🟢 Power on first."));
+    return;
+  }
+  if (!agentFresh() && canUsbReplug()) {
+    send(L("PC 프로그램과 연락이 안 돼서 보드 USB를 다시 연결해요 (재부팅은 아니에요).\n"
+           "30초쯤 뒤에 🖱️ 마우스를 다시 눌러 주세요.",
+           "Can't reach the PC app, so the module is reconnecting its USB (not a restart).\n"
+           "Tap 🖱️ Mouse again in about 30 seconds."));
+    usbReplug();
     return;
   }
   if (!agentFresh()) {
@@ -1703,6 +1747,7 @@ void cmdAgent(JsonDocument& req, JsonDocument& res) {
   bool changed = !agentFresh() || pad != agent.pad;
   agent.pad = pad;
   agent.at = millis();
+  agentSeen = true;
   if (changed) logf("[Mouse] PC app link updated");
   res["fw"] = FW_VERSION;
   res["pc"] = pcIsOn() ? "on" : "off";

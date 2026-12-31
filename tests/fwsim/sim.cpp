@@ -61,7 +61,12 @@ size_t HWCDC::write(uint8_t c) {
   } else if (c != '\r') out += (char)c;
   return 1;
 }
-bool HWCDC::isPlugged() { return st["pcOn"] | true; }
+static bool usbDetached = false;            // 펌웨어가 USB를 잠깐 끊은 동안 (SOF 없음)
+bool HWCDC::isPlugged() { return !usbDetached && (st["pcOn"] | true); }
+void simUsbPull(bool detached) {
+  usbDetached = detached;
+  JsonDocument d; d["t"] = "usbpull"; d["ms"] = ms; d["detached"] = detached; ::out(d);
+}
 
 // ---------- NVS ----------
 static JsonObject nvs() { return st["nvs"].to<JsonObject>().isNull() ? st["nvs"].as<JsonObject>() : st["nvs"].as<JsonObject>(); }
