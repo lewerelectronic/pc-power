@@ -10,7 +10,7 @@ name: pc-agent
 on:
   push:
     branches: [main]
-    paths: ["pc-agent/**", ".github/workflows/pc-agent.yml"]
+    paths: ["pc-agent/**", "tests/relay/wrangler.toml", ".github/workflows/pc-agent.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - uses: actions/setup-node@v4          # 시험용 로컬 신호 중계 (wrangler dev로 cfworker.js)
+        with:
+          node-version: "22"
 
       - name: 의존성
         run: pip install -r requirements.txt pyinstaller==6.22.3
@@ -49,7 +53,27 @@ jobs:
       - name: 점검
         timeout-minutes: 25
         shell: pwsh
+        env:
+          WRANGLER_SEND_METRICS: "false"
         run: |
+          # 신호 중계(Worker)를 이 러너에 로컬로 띄움 — 사용자 클라우드플레어에 올라가는 것과 같은 cfworker.js.
+          # 가짜 폰과 exe가 이걸 거쳐 만남 (PC 키는 이번 실행에서만 쓰는 임시 값, 저장소에 안 남음)
+          $relayKey = python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())"
+          Set-Content -Path ..\tests\relay\.dev.vars -Value "PC_KEY_CI=$relayKey" -NoNewline
+          Push-Location ..\tests\relay
+          npm install --no-save --no-fund --no-audit wrangler@4.177.0 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "wrangler install failed" }
+          $wr = Start-Process -FilePath "node_modules\.bin\wrangler.cmd" -ArgumentList "dev","--port","8787","--ip","127.0.0.1" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\wrangler.log" -RedirectStandardError "$env:RUNNER_TEMP\wrangler.err"
+          Pop-Location
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+            try { $h = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8787/health -TimeoutSec 3; if ($h.Content -match 'kyeo-relay') { $up = $true } } catch { Start-Sleep 2 }
+          }
+          if (-not $up) { Get-Content "$env:RUNNER_TEMP\wrangler.log","$env:RUNNER_TEMP\wrangler.err" -ErrorAction SilentlyContinue | Select-Object -Last 40; throw "local relay (wrangler dev) did not start" }
+          $env:RELAY = "127.0.0.1:8787"
+          $env:RELAY_KEY = $relayKey
+          "local relay up"
+
           python ci_smoke.py
           if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
           python -c "import nettest; print('network check (info only):', nettest.udp_inbound_test())"
@@ -63,10 +87,10 @@ jobs:
           if (-not $done) { taskkill /IM PCRemoteTouchpad.exe /F /T | Out-Null; throw "exe selftest timed out" }
           if ($p.ExitCode -ne 0) { throw "exe selftest failed ($($p.ExitCode))" }
 
-          # 실제 ntfy.sh를 거쳐 '가짜 폰'이 exe와 연결되는지
+          # 로컬 중계를 거쳐 '가짜 폰'이 exe와 연결되는지
           # 비밀값이 '-'로 시작하면 옵션으로 읽혀서 --secret=값 형태로 넘김
           $secret = python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())"
-          Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret=$secret"
+          Start-Process dist\PCRemoteTouchpad\PCRemoteTouchpad.exe -ArgumentList "--no-install","--mock","--no-tray","--no-serial","--secret=$secret","--relay","127.0.0.1:8787","--relay-key=$relayKey"
           Start-Sleep 8
           $ok = $false
           for ($i = 0; $i -lt 3 -and -not $ok; $i++) {
@@ -75,7 +99,7 @@ jobs:
           }
           taskkill /IM PCRemoteTouchpad.exe /F /T | Out-Null
           Get-Content "$env:LOCALAPPDATA\PCRemoteTouchpad\agent.log" -ErrorAction SilentlyContinue | Select-Object -Last 25
-          if (-not $ok) { throw "phone ↔ exe connection over ntfy.sh failed" }
+          if (-not $ok) { Get-Content "$env:RUNNER_TEMP\wrangler.log" -ErrorAction SilentlyContinue | Select-Object -Last 20; throw "phone ↔ exe connection over the relay failed" }
           "exe smoke test OK"
 
           # 설치 파일이 안의 프로그램을 풀어서 실행하는지
@@ -86,9 +110,10 @@ jobs:
           "setup stub runs app v$got"
           if (-not $got) { throw "setup stub did not run the app" }
 
-          # 서비스 방식: 설치 → 권한 분리 확인 → ntfy.sh로 가짜 폰 → 제거
+          # 서비스 방식: 설치 → 권한 분리 확인 → 중계 넣기 → 가짜 폰 → 제거
           python ci_service.py dist\PCRemoteTouchpad\PCRemoteTouchpad.exe
           if ($LASTEXITCODE -ne 0) { throw "service test failed" }
+          Stop-Process -Id $wr.Id -Force -ErrorAction SilentlyContinue
           exit 0
 
       - name: 릴리스

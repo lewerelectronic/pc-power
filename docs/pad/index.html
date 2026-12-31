@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="켜 Kit 터치패드">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src wss://*.workers.dev https://ntfy.sh http://127.0.0.1:* ws://127.0.0.1:*; img-src 'self' data:; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src wss://*.workers.dev ws://127.0.0.1:*; img-src 'self' data:; manifest-src 'self'">
 <title>켜 Kit 터치패드</title>
 <style>
   :root { --bg:#0f172a; --pad:#1e293b; --line:#334155; --txt:#e2e8f0; --dim:#94a3b8; --acc:#3b82f6; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
@@ -246,7 +246,6 @@
 
   // ---------- 연결 (WebRTC) ----------
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const NTFY = (local && hp.get("s")) || "https://ntfy.sh";        // 테스트 때만 (ntfy.sh는 2026-12-16부터 웹 페이지의 보내기를 막음)
   // 1) 링크 #k= 의 비밀값으로 주제, 암호 키를 만들고
   // 2) 연결 정보(SDP)를 암호화해서 신호 중계(#r= 사용자 클라우드플레어 Worker, 웹소켓)로 PC와 한 번 주고받고
   // 3) 그다음은 폰↔PC 직통 DataChannel (안 되면 TURN 중계). (PC 쪽: pc-agent/rtcpad.py, 중계: pc-agent/cfworker.js)
@@ -273,8 +272,7 @@
   if (K_RE.test(kStr)) {
     if (store.set("pcpower.pad.k", kStr)) {
       if (rStr) store.set("pcpower.pad.r", rStr); else store.del("pcpower.pad.r");
-      const keep = local && hp.get("s") ? "#s=" + encodeURIComponent(hp.get("s")) : "";
-      history.replaceState(null, "", location.pathname + location.search + keep);
+      history.replaceState(null, "", location.pathname + location.search);
     }
   } else if (!kStr) {
     kStr = store.get("pcpower.pad.k") || "";
@@ -305,33 +303,6 @@
     let data = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12), additionalData: enc.encode(topic) }, key, raw.slice(12)));
     if (data[0] === 0x7a) data = await pipe(data.slice(1), DecompressionStream, "deflate");
     return JSON.parse(dec.decode(data));
-  }
-  function subscribe(onMsg) {        // ntfy 주제 구독 (스트림). ready: 구독이 열리면
-    const ctrl = new AbortController();
-    let ok, ko;
-    const ready = new Promise((res, rej) => { ok = res; ko = rej; });
-    (async () => {
-      try {
-        const r = await fetch(`${NTFY}/${topic}/json`, { signal: ctrl.signal, cache: "no-store" });
-        if (!r.ok) throw err("net", "HTTP " + r.status);
-        const rd = r.body.getReader(); let buf = "";
-        for (;;) {
-          const { value, done } = await rd.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let i;
-          while ((i = buf.indexOf("\n")) >= 0) {
-            const line = buf.slice(0, i); buf = buf.slice(i + 1);
-            let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
-            if (ev.event === "open") ok();
-            else if (ev.event === "message") onMsg(ev.message);
-          }
-        }
-        ko(err("net", "stream closed"));
-      } catch (e) { ko(e && e.code === "net" ? e : err("net", errName(e))); }
-    })();
-    ready.catch(() => {});
-    return { ready, close: () => ctrl.abort() };
   }
   // 신호 중계 (웹소켓). ready: 열리면, gone: PC 없음("!nopc")이나 끊김이면 실패로 끝남 (기다리던 단계를 바로 멈추게)
   function relaySignal(onMsg) {
@@ -369,16 +340,6 @@
   // (안 끊으면 연결 시도가 거기서 멈춰 다시 시도도 안 함). 처음엔 5초, 연달아 실패하면 8초, 11초…최대 12초까지 늘림
   // (느린 망에서 멀쩡한 요청까지 끊어 계속 실패하는 걸 막으려고)
   const netWait = () => Math.min(5000 + fails * 3000, 12000);
-  const publish = async (text) => {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), netWait());
-    try {
-      const r = await fetch(`${NTFY}/${topic}`, { method: "POST", body: text, cache: "no-store", signal: ac.signal });
-      if (!r.ok) throw err("net", "HTTP " + r.status);
-    } catch (e) {     // AbortError는 숫자 code(20)라 문자열 code만 그대로 넘김
-      throw (e && typeof e.code === "string") ? e : err("net", ac.signal.aborted ? "timeout" : errName(e));
-    }
-    finally { clearTimeout(t); }
-  };
   // 후보 모으기: 다 모이거나 최대 ms.
   // 중계(TURN)를 쓸 땐 중계 후보가 올 때까지 기다림. 5G에선 바깥 주소(srflx)보다 늦게 와서, 먼저 보내면 중계 없이 나가 연결이 안 됨
   // 중계가 없으면 바깥 주소를 하나 받고 0.3초 뒤
@@ -479,9 +440,8 @@
           if (m.k === "ice") gotIce(m); else gotAnswer(m);
         } catch (e) {}
       };
-      if (rStr) sub = relaySignal(onMsg);
-      else if (local && hp.get("s")) sub = Object.assign(subscribe(onMsg), { send: publish, gone: new Promise(() => {}) });
-      else throw err("norelay");             // 예전 링크 (ntfy) — 폰에서 보내기가 막혀서 새 링크가 필요
+      if (!rStr) throw err("norelay");       // 예전 링크 (ntfy, 1.5 이하) — 새 링크가 필요
+      sub = relaySignal(onMsg);
       const w = (p) => Promise.race([p, sub.gone]);       // PC 없음이 오면 기다리던 단계를 바로 멈춤
       stage = "subscribe";
       await withTimeout(sub.ready, netWait(), "net");

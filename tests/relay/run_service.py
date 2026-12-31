@@ -1,12 +1,12 @@
 """서비스(Supervisor) + 실제 네트워크 프로세스(agent.py --net) + 로컬 Worker + 크롬 페이지.
 
 usage: python3 run_service.py <repo> <relay host:port> <PC key>
-  1) 중계 없이 시작 → 링크에 r= 없음, 상태 sigrelay 없음
+  1) 중계 없이 시작 (클라우드플레어 연결 전) → 신호 연결 없음, 링크에 r= 없음
   2) ctl sig_set (형식 틀린 것 거절, 맞는 것 저장) → 링크에 r=, 네트워크 프로세스가 중계에 붙음
   3) 서비스 다시 켜기 → 저장된 중계 그대로 (DPAPI 대신 리눅스는 평문, 형식만 확인)
   4) 페이지가 링크로 연결 → 입력이 서비스까지
   5) newlink → 새 주제로 다시 붙음, 예전 링크 페이지는 PC 없음
-  6) sig_clear → ntfy로 돌아감, 링크에 r= 없음
+  6) sig_clear → 신호 연결 끊김, 링크에 r= 없음
 """
 import json
 import logging
@@ -19,8 +19,6 @@ import time
 repo, RELAY, KEY = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]
 sys.path.insert(0, f"{repo}/pc-agent")
 os.chdir(f"{repo}/pc-agent")
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mock_ntfy  # noqa: E402
 import store  # noqa: E402
 import supervisor  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -46,14 +44,12 @@ web = http.server.ThreadingHTTPServer(("127.0.0.1", WEB_PORT),
 web.RequestHandlerClass.log_message = lambda *a: None
 threading.Thread(target=web.serve_forever, daemon=True).start()
 
-mock_ntfy.serve(8772)
 folder = tempfile.mkdtemp(prefix="svc")
 spawner = supervisor.PopenSpawner([sys.executable, "agent.py"], input_args=["--mock"])
 
 
 def start():
-    s = supervisor.Supervisor(spawner, "1.6.0-test", ntfy="http://127.0.0.1:8772", serial=False, folder=folder,
-                              allow_local=True)
+    s = supervisor.Supervisor(spawner, "1.6.1-test", serial=False, folder=folder)
     threading.Thread(target=s.run, daemon=True).start()
     return s
 
@@ -72,9 +68,10 @@ def page_url(u):
 
 
 svc = start()
-check(wait(lambda: svc.status["sig"]), "service started, network process on ntfy (default)")
+time.sleep(4)
 st = svc.ctl({"c": "status"}, trusted=True)
-check(st.get("sigrelay") is None and "&r=" not in svc.url(), "no relay → link has no r=")
+check(st.get("sigrelay") is None and not svc.status["sig"] and "&r=" not in svc.url(),
+      "no relay yet → no signal connection at all (no ntfy), link has no r=")
 check(svc.ctl({"c": "sig_set", "host": RELAY, "key": KEY}, trusted=False).get("e") == "denied", "untrusted caller can't set relay")
 check(svc.ctl({"c": "sig_set", "host": "evil.example.com", "key": KEY}, trusted=True).get("e") == "format", "bad host refused")
 check(svc.ctl({"c": "sig_set", "host": RELAY, "key": "short"}, trusted=True).get("e") == "format", "bad key refused")
@@ -117,8 +114,8 @@ with sync_playwright() as p:
     b.close()
 
 r = svc.ctl({"c": "sig_clear"}, trusted=True)
-check(r.get("ok") and "&r=" not in r["url"] and not os.path.exists(os.path.join(folder, store.SIGNAL_FILE)), "sig_clear → back to ntfy, file removed")
-check(wait(lambda: svc.status["sig"], 15), "network process back on ntfy")
+check(r.get("ok") and "&r=" not in r["url"] and not os.path.exists(os.path.join(folder, store.SIGNAL_FILE)), "sig_clear → no relay, file removed")
+check(wait(lambda: not svc.status["sig"], 15), "network process left the relay")
 svc.stop_ev.set()
 time.sleep(2)
 print("ALL OK" if not fails else f"{fails} FAILED")

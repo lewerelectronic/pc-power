@@ -1,4 +1,4 @@
-"""빌드 확인용: 서비스 방식 설치 → 권한 분리 확인 → 실제 ntfy.sh로 가짜 폰 연결 → 제거.
+"""빌드 확인용: 서비스 방식 설치 → 권한 분리 확인 → 신호 중계(로컬 Worker)로 가짜 폰 연결 → 제거.
 (Actions 윈도우 러너는 관리자 권한이라 UAC 없이 바로 됨)
 
 사용: python ci_service.py <dist\\PCRemoteTouchpad\\PCRemoteTouchpad.exe>
@@ -22,6 +22,8 @@ import winsvc
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 EXE = os.path.abspath(sys.argv[1])
+RELAY = os.environ.get("RELAY", "127.0.0.1:8787")       # CI: wrangler dev로 띄운 로컬 Worker (cfworker.js)
+RELAY_KEY = os.environ["RELAY_KEY"]
 SECRET = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
 fails = []
 
@@ -73,7 +75,19 @@ def main():
     print(acl)
     check("S-1-5-32-545" not in acl and "BUILTIN\\Users" not in acl, "data folder not readable by Users")
 
+    # 신호 중계: 처음엔 없음(클라우드플레어 연결 전) → 트레이가 하듯 로컬 Worker 주소와 PC 키를 넣음
     st = None
+    for _ in range(30):
+        try:
+            st = ctlpipe.call({"c": "status"})
+            break
+        except ctlpipe.Unavailable as e:
+            st = {"err": str(e)}
+        time.sleep(1)
+    check(st is not None and st.get("sigrelay") is None and not st.get("signal"),
+          "no signal relay before Cloudflare is connected (no ntfy)")
+    r = ctlpipe.call({"c": "sig_set", "host": RELAY, "key": RELAY_KEY})
+    check(r.get("ok") is True, f"sig_set to the local relay ({r})")
     for _ in range(60):
         try:
             st = ctlpipe.call({"c": "status"})
@@ -83,11 +97,12 @@ def main():
             st = {"err": str(e)}
         time.sleep(1)
     print("status:", st)
-    check(bool(st and st.get("signal")), "service's network process connected to ntfy.sh")
+    check(bool(st and st.get("signal")) and st.get("sigrelay") == RELAY,
+          "service's network process connected to the signal relay")
     if fails:
         tail(os.path.join(store.log_dir(), "service.log"), 80)
     u = ctlpipe.call({"c": "url"})
-    check(u.get("ok") and u["url"].endswith("#k=" + SECRET), "control pipe returns the link (admin caller)")
+    check(u.get("ok") and u["url"].endswith("#k=" + SECRET + "&r=" + RELAY), "control pipe returns the link with the relay (admin caller)")
 
     ps = procs()
     for p in ps:
@@ -117,7 +132,7 @@ def main():
             ok = True
             break
         time.sleep(8)
-    check(ok, "fake phone <-> service over ntfy.sh (ping through the low-privilege network process)")
+    check(ok, "fake phone <-> service over the relay (ping through the low-privilege network process)")
 
     time.sleep(1)
     try:
@@ -171,7 +186,8 @@ def main():
     print("\n".join(l for l in slog.splitlines() if "secure" in l or "input state" in l or "screen" in l)[-3000:])
 
     nu = ctlpipe.call({"c": "newlink"})
-    check(nu.get("ok") and not nu["url"].endswith(SECRET), "new link via control pipe")
+    check(nu.get("ok") and ("#k=" + SECRET) not in nu["url"] and nu["url"].endswith("&r=" + RELAY),
+          "new link via control pipe (keeps the relay)")
 
     tail(os.path.join(store.log_dir(), "service.log"))
     tail(os.path.join(store.log_dir(), "setup.log"), 20)

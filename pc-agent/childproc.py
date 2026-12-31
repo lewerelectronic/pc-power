@@ -1,7 +1,7 @@
 """서비스가 띄우는 자식 프로세스 두 개 (1.3~).
 
 네트워크 프로세스 (--net)
-  - 윈도우: LocalService 계정 + 특권 제거 + 낮은 무결성(Low)으로 실행 → 인터넷에서 오는 데이터(ntfy·WebRTC)를
+  - 윈도우: LocalService 계정 + 특권 제거 + 낮은 무결성(Low)으로 실행 → 인터넷에서 오는 데이터(신호 중계, WebRTC)를
     다루다 버그가 터져도 PC 최고 권한으로 바로 이어지지 않음
   - 폰 연결(PadService)만 함. 입력은 직접 넣지 않고 서비스로 넘김
   - 중계 키(클라우드플레어 토큰)는 모름 — 필요할 때 서비스한테 출입증만 받아 옴
@@ -12,7 +12,7 @@
   - 서비스가 보내 주는 입력만 받아서 마우스·키를 움직임
 
 서비스 ↔ 자식: 표준 입출력으로 JSON 한 줄씩
-  서비스 → 네트워크: {"t":"cfg","k":비밀값,"ntfy":…,"pad":…,"v":버전,"relay":[주소,PC키]|null} / {"t":"link","k":…}
+  서비스 → 네트워크: {"t":"cfg","k":비밀값,"pad":…,"v":버전,"relay":[주소,PC키]|null} / {"t":"link","k":…}
                      {"t":"relay","relay":[주소,PC키]|null} / {"t":"ice","id":n,"ice":[…]|null}
   네트워크 → 서비스: {"t":"in","m":{입력}} / {"t":"st","c":폰수,"sig":신호연결} / {"t":"ice?","id":n} / {"t":"log",…}
   서비스 → 입력:     {"t":"m",…} 같은 입력 메시지 (padproto 형식)
@@ -110,7 +110,7 @@ def _relay(v):
 
 def run_net(debug=False, verbose_ice=False):
     from padproto import Dispatcher, Forward
-    from rtcpad import NTFY, PAD_URL, PadService, unb64u
+    from rtcpad import PAD_URL, PadService, unb64u
 
     io = ChildIO()
     _log_to(io, debug, verbose_ice)
@@ -146,7 +146,7 @@ def run_net(debug=False, verbose_ice=False):
         t = m.get("t") if isinstance(m, dict) else None
         if t == "cfg" and svc is None:
             svc = PadService(Dispatcher(Forward(forward), status=lambda: dict(inp)), on_change=on_change,
-                             ntfy=m.get("ntfy") or NTFY, pad_url=m.get("pad") or PAD_URL,
+                             pad_url=m.get("pad") or PAD_URL,
                              ice_provider=ice_provider, version=str(m.get("v", "")), relay=_relay(m.get("relay")))
             svc.new_link(unb64u(m["k"]))
             log.info("network process ready (pid %d)", os.getpid())

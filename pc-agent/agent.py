@@ -8,8 +8,8 @@
 1) 비밀 링크를 처음 한 번 만들어 이 PC에 저장 (재부팅해도 같은 링크 → 폰 홈 화면 아이콘이 계속 동작)
    트레이 메뉴 '새 링크 만들기'를 누를 때만 바뀜
 2) USB로 연결된 보드(ESP32-C3)에 링크를 알려 줌 → 텔레그램 🖱️ 마우스 버튼이 이 링크를 답장
-3) 폰이 링크(GitHub Pages의 터치패드 페이지)를 열면 ntfy.sh로 연결 정보를 암호화해서 한 번 주고받고,
-   그다음은 WebRTC로 폰↔PC 직통 연결 (자세한 건 rtcpad.py)
+3) 폰이 링크(GitHub Pages의 터치패드 페이지)를 열면 사용자 클라우드플레어의 신호 중계로 연결 정보를
+   암호화해서 한 번 주고받고, 그다음은 WebRTC로 폰↔PC 직통 연결 (자세한 건 rtcpad.py, cfworker.js)
 
 실행 파일(.exe)을 처음 실행하면 %LOCALAPPDATA%\\PCRemoteTouchpad 에 복사하고
 윈도우 로그인 시 자동 실행되게 등록, 방화벽에 이 프로그램의 UDP 받기 허용 (UAC 한 번 —
@@ -29,10 +29,10 @@ import c3link
 import nettest
 import relay
 from padproto import Dispatcher, MockInjector
-from rtcpad import NTFY, PAD_URL, PadService, unb64u
+from rtcpad import PAD_URL, PadService, unb64u
 
-VERSION = "1.6.0"
-STABLE = False           # 검증된 빌드면 True → 안정 채널(latest)로도 배포
+VERSION = "1.6.1"
+STABLE = True            # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
 LINK_FILE = "link.json"
@@ -58,7 +58,7 @@ T = {
         "nettest": "네트워크 진단 (밖에서 오는 연결)",
         "net_open": "네트워크 진단: 밖에서 오는 연결이 열려 있어요 ✅\nPC 쪽은 문제없어요.",
         "net_filtered": "네트워크 진단: 밖에서 오는 연결이 막혀 있어요 ⚠\n"
-                        "윈도우 방화벽을 허용했는데도 막히면 백신 방화벽(V3·알약 등)이나 공유기·회선이 막는 거예요.",
+                        "윈도우 방화벽을 허용했는데도 막히면 백신 방화벽(V3, 알약 등)이나 공유기, 회선이 막는 거예요.",
         "net_unknown": "네트워크 진단: 확인 서버에 닿지 않아서 판단하지 못했어요.",
         "net_warn": "⚠ 밖에서 오는 연결 막힘",
         "relay_on": "중계: 켜짐 (클라우드플레어)",
@@ -93,7 +93,7 @@ T = {
         "copied": "링크를 복사했어요. 폰에서 열면 돼요.",
         "newlinked": "새 링크를 만들었어요. 예전 링크(홈 화면 아이콘 포함)로는 더 이상 연결되지 않아요.\n텔레그램에서 🖱️ 마우스를 다시 눌러 새 링크를 받아 주세요.",
         "old_fw": "보드 펌웨어가 예전 버전이에요. 설정 페이지에서 펌웨어를 업데이트해 주세요 (2.4.0 이상).",
-        "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행·설치 폴더를 지워요)",
+        "uninstall_q": "PC 원격 터치패드를 제거할까요?\n(자동 실행과 설치 폴더를 지워요)",
         # 1.3~ 서비스 방식
         "svc_install_q": "PC 원격 터치패드를 설치할까요? (v{v})\n\n"
                          "• 백그라운드 서비스로 설치돼서, PC가 켜지면 로그인 전부터 연결 준비가 돼요\n"
@@ -108,6 +108,10 @@ T = {
         "close_tray": "트레이 아이콘 닫기 (터치패드는 계속 동작)",
         "logon_input": "로그인 화면에서도 조작 (PIN 입력)",
         "m_features": "기능",
+        "board_stuck": "보드: 다른 프로그램이 USB를 쥐고 있어요",
+        "board_stuck_n": "보드 USB를 다른 프로그램이 쥐고 있어서 링크를 못 보내요{who}.\n설정 페이지 탭을 닫거나, 보드 USB를 뽑았다 다시 꽂아 주세요.",
+        "board_stuck_who": " ({w})",
+        "cf_need_n": "폰 터치패드를 쓰려면 클라우드플레어 연결이 필요해요.\n트레이 메뉴 → 클라우드플레어에서 할 수 있어요 (설명서 9-4).",
         "m_relay": "클라우드플레어 (폰 연결에 필요)",
         "cf_setup": "클라우드플레어 연결 (API 토큰 붙여넣기)",
         "cf_page": "API 토큰 만들기 (클라우드플레어 열기)",
@@ -128,14 +132,14 @@ T = {
         "cf_e_api": "클라우드플레어가 거절했어요 ({d})",
         "m_trouble": "문제 해결",
         "logon_line": "로그인 화면 조작: 켜짐",
-        "logon_on_q": "로그인·잠금 화면에서도 폰으로 조작할 수 있게 할까요?\n\n"
-                      "• 폰에서 PIN·비밀번호를 쳐서 로그인할 수 있어요 (어디에도 저장하지 않아요)\n"
+        "logon_on_q": "로그인 화면, 잠금 화면에서도 폰으로 조작할 수 있게 할까요?\n\n"
+                      "• 폰에서 PIN이나 비밀번호를 쳐서 로그인할 수 있어요 (어디에도 저장하지 않아요)\n"
                       "• 관리자 확인(UAC) 창은 계속 폰으로 못 눌러요\n"
                       "• 폰 링크를 가진 사람은 로그인 화면도 만질 수 있게 돼요. 링크가 샜다 싶으면 '새 링크 만들기'를 눌러 주세요\n\n"
                       "관리자 확인 창이 떠요 → '예'를 눌러 주세요",
-        "logon_on_ok": "켰어요. 이제 로그인·잠금 화면에서도 폰으로 조작할 수 있어요.",
+        "logon_on_ok": "켰어요. 이제 로그인 화면, 잠금 화면에서도 폰으로 조작할 수 있어요.",
         "logon_off_ok": "로그인 화면 조작을 껐어요.",
-        "svc_uninstall_q": "PC 원격 터치패드를 제거할까요?\n서비스·프로그램과 저장된 링크·중계 키를 지워요. (관리자 확인 창이 떠요)",
+        "svc_uninstall_q": "PC 원격 터치패드를 제거할까요?\n서비스, 프로그램, 저장된 링크와 중계 키를 지워요. (관리자 확인 창이 떠요)",
     },
     "en": {
         "app": "PC Remote Touchpad",
@@ -203,6 +207,10 @@ T = {
         "close_tray": "Close tray icon (touchpad keeps working)",
         "logon_input": "Control the sign-in screen too (PIN)",
         "m_features": "Features",
+        "board_stuck": "Board: another program is holding its USB",
+        "board_stuck_n": "Another program is holding the board's USB, so the link can't be sent{who}.\nClose the settings page tab, or unplug the board's USB and plug it back in.",
+        "board_stuck_who": " ({w})",
+        "cf_need_n": "The phone touchpad needs Cloudflare connected.\nUse tray menu → Cloudflare (guide 9-4).",
         "m_relay": "Cloudflare (needed for the phone)",
         "cf_setup": "Connect Cloudflare (paste API token)",
         "cf_page": "Create an API token (open Cloudflare)",
@@ -261,7 +269,7 @@ class Agent:
             inj = WinInjector()
         self.relay = relay.TurnKey(log_dir())
         self.svc = PadService(Dispatcher(inj, watchdog=True), on_change=self.refresh,
-                              ntfy=args.ntfy, pad_url=args.pad_url,
+                              pad_url=args.pad_url,
                               ice_provider=self.relay.ice_servers, version=VERSION,
                               relay=(args.relay, args.relay_key) if args.relay and args.relay_key else None)
 
@@ -273,7 +281,9 @@ class Agent:
 
     def status_lines(self):
         t, st = self.t, self.st
-        if not self.svc.signal_ok and not self.svc.clients:
+        if not self.svc.relay:
+            lines = [t["sig_need"]]
+        elif not self.svc.signal_ok and not self.svc.clients:
             lines = [t["sig_wait"]]
         else:
             n = self.svc.clients
@@ -303,7 +313,7 @@ class Agent:
         try:
             from icon import make_icon
             self.tray.icon = make_icon(self.icon_state())
-            self.tray.title = (self.t["app"] + " — " + " · ".join(self.status_lines()))[:127]
+            self.tray.title = (self.t["app"] + " — " + " / ".join(self.status_lines()))[:127]
             self.tray.update_menu()
         except Exception as e:
             log.debug("tray refresh: %s", e)
@@ -523,7 +533,8 @@ class Agent:
         self.tray = pystray.Icon(winsys.APP_ID, make_icon("wait"), t["app"], menu)
 
     def run(self):
-        log.info("PC Remote Touchpad v%s%s starting (signal %s)", VERSION, "" if STABLE else " (experimental)", self.args.ntfy)
+        log.info("PC Remote Touchpad v%s%s starting (signal %s)", VERSION, "" if STABLE else " (experimental)",
+                 self.args.relay or "not set")
         if self.args.secret:
             self.svc.new_link(unb64u(self.args.secret))
         else:
@@ -580,10 +591,30 @@ class TrayClient:
             if self.st is not None:
                 log.info("service status unavailable: %s", e)
             self.st = None
+        self.alerts()
         sig = (tuple(self.status_lines()), self.icon_state())
         if sig != self._sig:
             self._sig = sig
             self.refresh()
+
+    def alerts(self):
+        """한 번씩만 띄우는 알림: 보드 USB가 오래 막힘, 클라우드플레어 연결 전."""
+        st = self.st
+        if not st:
+            return
+        b = st.get("board") or {}
+        if b.get("state") == "busy" and b.get("stuck"):
+            if "board_stuck" not in self.notified or (b.get("holder") and "board_stuck_who" not in self.notified):
+                who = self.t["board_stuck_who"].format(w=b["holder"]) if b.get("holder") else ""
+                if who:
+                    self.notified.add("board_stuck_who")
+                self.notify("board_stuck", self.t["board_stuck_n"].format(who=who), once=False)
+                self.notified.add("board_stuck")
+        else:
+            self.notified.discard("board_stuck")
+            self.notified.discard("board_stuck_who")
+        if not st.get("sigrelay"):
+            self.notify("cf_need", self.t["cf_need_n"])     # 트레이가 켜질 때 한 번
 
     def poll_loop(self):
         import winsys
@@ -600,15 +631,18 @@ class TrayClient:
         if not st:
             return [t["svc_down"]]
         n = st.get("clients") or 0
-        if not st.get("signal") and not n:
+        if not st.get("sigrelay"):
+            lines = [t["sig_need"]]                 # 클라우드플레어 연결 전: 폰이 찾아올 길이 없음
+        elif not st.get("signal") and not n:
             lines = [t["sig_wait"]]
         else:
             lines = [t["phones"].format(n=n) if n else t["no_phone"]]
         b = st.get("board") or {}
         lines.append({"ok": t["board_ok"].format(fw=b.get("fw") or "?"), "none": t["board_none"],
-                      "busy": t["board_busy"], "old": t["board_old"],
+                      "busy": t["board_stuck"] if b.get("stuck") else t["board_busy"], "old": t["board_old"],
                       "err": t["board_err"].format(e=b.get("err") or ""), "wait": t["board_wait"]}.get(b.get("state"), t["board_wait"]))
-        lines.append(t["sig_relay"] if st.get("sigrelay") else t["sig_need"])
+        if st.get("sigrelay"):
+            lines.append(t["sig_relay"])
         r = st.get("relay") or {}
         if r.get("on"):
             lines.append(t["relay_err"].format(e=r["err"]) if r.get("err") else t["relay_on"])
@@ -636,7 +670,7 @@ class TrayClient:
         try:
             from icon import make_icon
             self.tray.icon = make_icon(self.icon_state())
-            self.tray.title = (self.t["app"] + " — " + " · ".join(self.status_lines()))[:127]
+            self.tray.title = (self.t["app"] + " — " + " / ".join(self.status_lines()))[:127]
             self.tray.update_menu()
         except Exception as e:
             log.debug("tray refresh: %s", e)
@@ -965,7 +999,6 @@ def setup_logging(debug=False):
 def main():
     p = argparse.ArgumentParser(description="PC Remote Touchpad")
     p.add_argument("--secret", help="고정 링크 비밀값 (base64url, 테스트용)")
-    p.add_argument("--ntfy", default=NTFY, help="신호 서버 (테스트용)")
     p.add_argument("--relay", help="신호 중계 Worker 주소 (테스트용, 예: 127.0.0.1:8787)")
     p.add_argument("--relay-key", help="--relay의 PC 키 (테스트용)")
     p.add_argument("--pad-url", default=PAD_URL, help="터치패드 페이지 주소 (테스트용)")

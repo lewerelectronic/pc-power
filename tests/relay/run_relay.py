@@ -6,7 +6,7 @@ usage: python3 run_relay.py <repo dir> <relay host:port> <PC key> <scenario>
   oldlink  : 중계 주소 없는 예전 링크 → 재시도 없이 '새 링크 필요' + 링크 바꾸기 버튼
   wrongkey : PC 키가 틀리면 PC는 중계에 못 붙고 (HTTP 403), 폰은 'PC 응답 없음'
   restart  : 연결된 뒤 PC 프로그램이 다시 켜지면 폰이 알아서 다시 연결
-  switch   : ntfy로 켜져 있다가 중계를 설정하면 링크 주소에 r=가 붙고 그걸로 연결
+  switch   : 중계 없이 켜져 있다가(클라우드플레어 연결 전) 중계를 설정하면 링크 주소에 r=가 붙고 그걸로 연결
   relink   : 설정 화면에 &r= 붙은 링크를 붙여 넣으면 저장하고 연결 (예전 링크로 열려 있던 홈 화면 앱)
 """
 import functools
@@ -20,7 +20,6 @@ import time
 repo, RELAY, KEY, scenario = os.path.abspath(sys.argv[1]), *sys.argv[2:5]
 sys.path.insert(0, f"{repo}/pc-agent")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mock_ntfy  # noqa: E402
 import rtcpad  # noqa: E402
 from padproto import Dispatcher, MockInjector  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -29,8 +28,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s
 for n in ("aioice", "aiortc", "websockets"):
     logging.getLogger(n).setLevel(logging.WARNING)
 
-NTFY_PORT, WEB_PORT = 8772, 8771
-mock_ntfy.serve(NTFY_PORT)
+WEB_PORT = 8771
 web = http.server.ThreadingHTTPServer(("127.0.0.1", WEB_PORT),
                                       functools.partial(http.server.SimpleHTTPRequestHandler, directory=f"{repo}/docs"))
 web.RequestHandlerClass.log_message = lambda *a: None
@@ -38,7 +36,7 @@ threading.Thread(target=web.serve_forever, daemon=True).start()
 
 inj = MockInjector()
 relay = None if scenario == "switch" else (RELAY, "x" * 43 if scenario == "wrongkey" else KEY)
-svc = rtcpad.PadService(Dispatcher(inj), ntfy=f"http://127.0.0.1:{NTFY_PORT}", stun=[], relay=relay)
+svc = rtcpad.PadService(Dispatcher(inj), stun=[], relay=relay)
 link = svc.new_link()
 if scenario == "nopc":
     svc.stop()

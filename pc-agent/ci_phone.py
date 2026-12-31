@@ -1,6 +1,7 @@
-"""빌드 확인용 '가짜 폰': 실제 ntfy.sh를 거쳐 실행 중인 PC 프로그램(exe)과 WebRTC로 연결해 본다.
+"""빌드 확인용 '가짜 폰': 신호 중계(Worker, CI에선 wrangler로 띄운 로컬 cfworker.js)를 거쳐
+실행 중인 PC 프로그램(exe)과 WebRTC로 연결해 본다. 폰 페이지가 하는 것과 같은 순서.
 
-사용: python ci_phone.py <비밀값 base64url> [ntfy 주소]
+사용: python ci_phone.py <비밀값 base64url> [중계 주소, 기본은 환경 변수 RELAY]
 성공하면 0으로 끝남 (핑 응답 + 마우스 이동 전송까지).
 """
 import asyncio
@@ -8,40 +9,63 @@ import json
 import os
 import secrets
 import sys
-import threading
 import time
 
 import rtcpad
 from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+from websockets.asyncio.client import connect as ws_connect
 
 
-async def main(secret_b64, ntfy):
+async def open_relay(relay, topic, on_msg, tries=30):
+    """폰처럼 중계에 붙음. PC가 아직 안 붙었으면 중계가 "!nopc"를 보내고 끊음 → 잠깐 뒤 다시."""
+    url = f"{rtcpad.relay_scheme(relay)}://{relay}/s/{topic}?role=pad"
+    for i in range(tries):
+        ws = await ws_connect(url, proxy=None, open_timeout=10)
+        try:
+            first = await asyncio.wait_for(ws.recv(), 0.8)
+        except asyncio.TimeoutError:
+            first = None                                   # PC가 있으면 중계는 먼저 아무 말도 안 함
+        if first == "!nopc":
+            await ws.close()
+            print(f"relay: PC not there yet ({i + 1})")
+            await asyncio.sleep(2)
+            continue
+        if first is not None:
+            on_msg(first)
+
+        async def reader():
+            async for msg in ws:
+                if isinstance(msg, str):
+                    on_msg(msg)
+        asyncio.ensure_future(reader())
+        return ws
+    raise AssertionError("PC never connected to the relay")
+
+
+async def main(secret_b64, relay):
     link = rtcpad.PadLink(rtcpad.unb64u(secret_b64))
     loop = asyncio.get_running_loop()
     sid = secrets.token_hex(8)
     answer = loop.create_future()
     ice_reply = loop.create_future()
-    opened = threading.Event()
 
-    def on_msg(topic, t, text):
+    def on_msg(text):
+        if text.startswith("!"):
+            print("relay notice:", text)
+            return
         try:
             m, _ = rtcpad.unseal(link.key, link.topic, text)
         except Exception:
             return
         if m.get("f") == "pc" and m.get("s") == sid:
             fut = ice_reply if m.get("k") == "ice" else answer
-            loop.call_soon_threadsafe(lambda: fut.done() or fut.set_result(m))
+            fut.done() or fut.set_result(m)
 
-    sub = rtcpad.Subscription(ntfy, link.topic, on_msg, lambda: opened.set())
-    for _ in range(100):
-        if sub.connected:
-            break
-        await asyncio.sleep(0.1)
-    assert sub.connected, "could not subscribe to ntfy"
-    print("subscribed to", ntfy)
+    ws = await open_relay(relay, link.topic, on_msg)
+    print("connected to relay", relay)
 
     hello = rtcpad.seal(link.key, link.topic, {"k": "hello", "s": sid, "f": "pad", "ts": int(time.time() * 1000)})
-    await loop.run_in_executor(None, rtcpad.publish, ntfy, link.topic, hello)
+    await ws.send(hello)
     r = await asyncio.wait_for(ice_reply, 20)
     print(f"hello reply: relay servers {len(r.get('ice') or [])}, PC app v{r.get('v')}, caps {r.get('caps')}")
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=rtcpad.STUN[0])]))
@@ -95,7 +119,7 @@ async def main(secret_b64, ntfy):
     text = rtcpad.seal(link.key, link.topic, offer)
     print("offer", len(text), "bytes")
     t0 = time.time()
-    await loop.run_in_executor(None, rtcpad.publish, ntfy, link.topic, text)
+    await ws.send(text)
     m = await asyncio.wait_for(answer, 30)
     print(f"answer after {time.time() - t0:.1f}s: {m.get('k')}")
     assert m.get("k") == "answer", m
@@ -105,11 +129,13 @@ async def main(secret_b64, ntfy):
     r = json.loads(reply)
     assert r.get("t") == "p" and r.get("n") == 4242, r      # 서비스 방식이면 "in"(입력 상태)도 붙음
     await rtcpad.close_pc(pc)
-    sub.stop()
+    await ws.close()
     return True
 
 
 if __name__ == "__main__":
-    ok = rtcpad.run(asyncio.wait_for(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else rtcpad.NTFY), 90))
+    relay = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("RELAY", "")
+    assert relay, "relay address missing (argument or RELAY)"
+    ok = rtcpad.run(asyncio.wait_for(main(sys.argv[1], relay), 120))
     print("phone test OK" if ok else "phone test FAILED")
     sys.exit(0 if ok else 1)

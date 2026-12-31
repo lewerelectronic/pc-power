@@ -14,6 +14,7 @@ python3 test_upgrade.py   # 2.4.1 설정에서 업데이트해도 와이파이, 
 python3 test_lock.py      # PIN 보드 잠금
 python3 test_ota.py       # 서명된 파일만 설치되는지 (fixtures/good.bin은 주인 키로 서명된 2.4.3 앱 이미지)
 python3 test_diag.py      # 진단 기록
+python3 test_replug.py    # 🖱️ 때 PC 프로그램 소식이 끊겼으면 USB 소프트 재연결 (2.5.2~)
 ```
 
 필요한 것: g++, OpenSSL 개발 헤더(libssl-dev), git.
@@ -41,6 +42,9 @@ python3 test_worker.py http://127.0.0.1:8787 $KEY  # Worker 단독: 키, 주제,
 python3 test_cfsetup.py ../..                      # 설치 순서, 마이그레이션, 비밀값, 오류 안내 (가짜 API)
 for s in ok nopc oldlink wrongkey switch relink restart; do python3 run_relay.py ../.. 127.0.0.1:8787 $KEY $s; done
 python3 run_service.py ../.. 127.0.0.1:8787 $KEY   # 서비스 + 네트워크 프로세스 + 페이지
+python3 tap_buttons.py ../../docs                  # 폰(터치)에서 빨간 안내 버튼이 눌리는지
 ```
+
+설정 페이지가 기기를 쥐고만 있지 않는지 (가려지거나 쉬면 놓고 다시 엶, 한 탭만): `python3 tests/settings/park.py`
 
 필요한 것: Node 18 이상, 크롬(`/usr/bin/google-chrome`).

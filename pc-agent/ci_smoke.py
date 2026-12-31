@@ -46,6 +46,24 @@ store.clear_signal(tmp)
 assert store.load_signal(tmp) is None
 print("relay setting round-trip OK")
 assert "export class Room" in cfsetup.worker_source()
+
+# 포트를 쥔 프로그램 찾기 (1.6.1~): 자식 프로세스가 NUL 장치를 열어 두면 그 pid가 나와야 함
+import subprocess  # noqa: E402
+import time  # noqa: E402
+
+import winports  # noqa: E402
+nt = winports.nt_device_name("NUL")
+print("NUL ->", nt)
+assert nt and nt.lower().endswith("\\null"), nt
+holder = subprocess.Popen([sys.executable, "-c", "import sys,time; f=open(r'\\\\.\\NUL','rb'); print('open', flush=True); time.sleep(120)"],
+                          stdout=subprocess.PIPE, text=True)
+assert holder.stdout.readline().strip() == "open"
+t0 = time.time()
+found = winports.device_holders(nt, budget_s=60)
+print(f"holders of {nt}: {found[:5]} ({time.time() - t0:.1f}s)")
+holder.kill()
+assert any(pid == holder.pid for pid, _ in found), found
+print("port holder lookup OK")
 print("autostart:", winsys.autostart_enabled())
 print("firewall rule (UDP):", winsys.firewall_rule_ok())
 print("install dir:", winsys.install_dir())

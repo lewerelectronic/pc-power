@@ -23,19 +23,18 @@ import padproto
 import relay
 import store
 from boardsync import BoardSync
-from rtcpad import NTFY, PAD_URL, PadLink, b64u
+from rtcpad import PAD_URL, PadLink, b64u
 
 log = logging.getLogger("svc")
 
 NET_RESTART_MAX_S = 60
 RELAY_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.workers\.dev$")
-RELAY_HOST_LOCAL = re.compile(r"^(127\.0\.0\.1|localhost):\d{2,5}$")      # 시험용 (allow_local)
+RELAY_HOST_LOCAL = re.compile(r"^(127\.0\.0\.1|localhost):\d{2,5}$")      # 시험용 (CI의 로컬 Worker). 폰 페이지는 안 받음
 RELAY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
-def relay_host_ok(host, allow_local=False):
-    return bool(isinstance(host, str) and len(host) <= 200
-                and (RELAY_HOST.match(host) or (allow_local and RELAY_HOST_LOCAL.match(host))))
+def relay_host_ok(host):
+    return bool(isinstance(host, str) and len(host) <= 200 and (RELAY_HOST.match(host) or RELAY_HOST_LOCAL.match(host)))
 INPUT_QUEUE = 400
 
 
@@ -142,11 +141,10 @@ class PopenSpawner:
 
 
 class Supervisor:
-    def __init__(self, spawner, version, ntfy=NTFY, pad_url=PAD_URL, serial=True, folder=None, allow_local=False):
+    def __init__(self, spawner, version, pad_url=PAD_URL, serial=True, folder=None):
         self.spawner = spawner
-        self.allow_local = allow_local
         self.version = version
-        self.ntfy, self.pad_url = ntfy, pad_url
+        self.pad_url = pad_url
         self.folder = folder or store.data_dir()
         self.stop_ev = threading.Event()
         self.lock = threading.Lock()
@@ -224,7 +222,7 @@ class Supervisor:
             return
         child = Child("net", proc, w, r, self._on_net)
         sig = self.signal
-        child.send({"t": "cfg", "k": b64u(self.secret), "ntfy": self.ntfy, "pad": self.pad_url, "v": self.version,
+        child.send({"t": "cfg", "k": b64u(self.secret), "pad": self.pad_url, "v": self.version,
                     "relay": list(sig) if sig else None})
         self.net = child
         log.info("network process started (pid %s)", proc.pid)
@@ -470,14 +468,14 @@ class Supervisor:
             return {"ok": True, "on": on}
         if c == "sig_set":
             host, key = req.get("host"), req.get("key")
-            if not relay_host_ok(host, self.allow_local) or not (isinstance(key, str) and RELAY_KEY.match(key)):
+            if not relay_host_ok(host) or not (isinstance(key, str) and RELAY_KEY.match(key)):
                 return {"ok": False, "e": "format"}
             self.set_signal((host, key))
             log.info("signal relay set: %s", host)
             return {"ok": True, "url": self.url()}
         if c == "sig_clear":
             self.set_signal(None)
-            log.info("signal relay removed (back to ntfy)")
+            log.info("signal relay removed (touchpad can't connect until Cloudflare is connected again)")
             return {"ok": True, "url": self.url()}
         if c == "relay_clear":
             self.turn.clear()
@@ -487,7 +485,8 @@ class Supervisor:
 
     # ---------- 실행 ----------
     def run(self):
-        log.info("service v%s running (signal %s)", self.version, self.signal[0] if self.signal else self.ntfy)
+        log.info("service v%s running (signal %s)", self.version,
+                 self.signal[0] if self.signal else "not set up — connect Cloudflare from the tray")
         if self.turn.configured:
             threading.Thread(target=self.turn.ice_servers, daemon=True).start()
         if self.board:

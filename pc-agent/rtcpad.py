@@ -5,12 +5,12 @@
    보드는 텔레그램 🖱️ 마우스 버튼에 이 링크를 답장. (# 뒤는 브라우저가 어느 서버에도 보내지 않음)
 2) K에서 주제 이름과 암호화 키를 만듦. 폰과 PC가 그 주제로 연결 정보(SDP)를 한 번 주고받음.
    내용은 AES-GCM으로 암호화 → 중계 서버도, 주제 이름을 알아낸 사람도 읽거나 위조할 수 없음.
-   주고받는 곳 (1.6~): 사용자 클라우드플레어 계정의 Worker 중계 (링크에 &r=<주소>, cfworker.js)
-   예전: ntfy.sh — 2026-12-16부터 ntfy.sh가 웹 페이지의 보내기를 막아서 폰 → PC가 안 됨 (PC끼리 시험용으로만 남김)
+   주고받는 곳: 사용자 클라우드플레어 계정의 Worker 중계 (링크에 &r=<주소>, cfworker.js, 설치는 cfsetup.py)
+   중계를 아직 설치 안 했으면 신호 연결을 안 함 (1.6.1~. 예전 ntfy.sh는 2026-12-16부터 웹 페이지의 보내기를 막아서 뺌)
 3) 그다음은 폰↔PC 직통 (WebRTC DataChannel, DTLS 암호화). STUN으로 공유기 바깥 주소를 알아내 홀 펀칭.
-   서버를 거치는 중계(TURN)는 없음 → 양쪽 공유기가 모두 까다로우면 연결이 안 될 수 있음.
+   직통이 안 되면 클라우드플레어 TURN 중계 (사용자 키, relay.py).
 
-봉투 형식 (ntfy 메시지 본문):  "1." + base64url(nonce 12B + AES-GCM 암호문)   AAD = 주제 이름
+봉투 형식 (중계로 주고받는 글):  "1." + base64url(nonce 12B + AES-GCM 암호문)   AAD = 주제 이름
 평문: "z" + zlib(JSON)  또는 JSON 그대로
 JSON: {"k":"hello"|"ice"|"offer"|"answer"|"error"|"diag", "s":세션ID, "f":"pad"|"pc", "ts":ms, "sdp":"…"}
   hello(폰) → ice(PC: 중계 출입증 iceServers, 중계를 안 켰으면 []) → offer(폰) → answer(PC)
@@ -23,11 +23,9 @@ import json
 import logging
 import os
 import secrets
-import socket
 import sys
 import threading
 import time
-import urllib.error
 import urllib.request
 import zlib
 from urllib.parse import quote
@@ -38,12 +36,10 @@ from padproto import CAPS
 
 log = logging.getLogger("rtc")
 
-NTFY = "https://ntfy.sh"
 PAD_URL = "https://lewerelectronic.github.io/pc-power/pad/"
 STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 MAX_SESSIONS = 3
 CONNECT_TIMEOUT_S = 30
-STALE_S = 90            # 이보다 오래된 신호 메시지는 무시 (ntfy 서버 시각 기준)
 GATHER_S = 3            # STUN·TURN 응답 기다리는 최대 시간 (aioice 기본 5초 — 안 쓰는 어댑터 때문에 매번 5초 늦어짐)
 UA = "PCRemoteTouchpad"
 
@@ -149,87 +145,6 @@ class PadLink:
         return u + f"&r={quote(relay, safe='.:-')}" if relay else u
 
 
-# ---------------- ntfy (신호 주고받기) ----------------
-def publish(base, topic, text, timeout=10):
-    req = urllib.request.Request(f"{base}/{topic}", data=text.encode(), method="POST",
-                                 headers={"Content-Type": "text/plain", "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        r.read()
-        return r.status
-
-
-class Subscription:
-    """주제 하나를 계속 구독 (끊기면 다시). on_msg(topic, 서버시각, 본문), on_state(연결됐는지)."""
-
-    def __init__(self, base, topic, on_msg, on_state):
-        self.base, self.topic = base, topic
-        self.on_msg, self.on_state = on_msg, on_state
-        self.stopped = threading.Event()
-        self.server_time = 0.0
-        self.connected = False
-        self._last_id = None
-        self._resp = None
-        threading.Thread(target=self._run, name="ntfy", daemon=True).start()
-
-    def stop(self):
-        """바로 멈춤. 읽는 중인 응답을 다른 스레드에서 close()하면 읽기가 끝날 때까지(최대 45초) 같이 멈춰서
-        (종료가 안 돼서 새 버전 설치가 실패하던 원인) 소켓만 shutdown → 읽던 쪽이 바로 깨어남."""
-        self.stopped.set()
-        r = self._resp
-        if r is not None:
-            try:
-                r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
-            except Exception:
-                pass
-
-    def _set(self, ok):
-        if ok != self.connected:
-            self.connected = ok
-            log.info("signal channel %s", "connected" if ok else "disconnected")
-            self.on_state()
-
-    def _run(self):
-        backoff = 3
-        while not self.stopped.is_set():
-            url = f"{self.base}/{self.topic}/json"
-            # 끊긴 사이 온 메시지도 받음. 처음엔 20초 전부터 → PC 프로그램이 막 켜지는 순간 폰이 먼저 보낸 요청도 받음
-            # (오래된 건 _on_signal에서 거름)
-            url += f"?since={self._last_id}" if self._last_id else "?since=20s"
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=75) as r:     # ntfy는 45초마다 keepalive
-                    self._resp = r
-                    for line in r:
-                        if self.stopped.is_set():
-                            return
-                        try:
-                            ev = json.loads(line)
-                        except ValueError:
-                            continue
-                        self.server_time = float(ev.get("time") or 0) or self.server_time
-                        kind = ev.get("event")
-                        if kind in ("open", "keepalive"):
-                            self._set(True)
-                            backoff = 3
-                        elif kind == "message":
-                            self._set(True)
-                            self._last_id = ev.get("id") or self._last_id
-                            try:
-                                self.on_msg(self.topic, float(ev.get("time") or 0), ev.get("message") or "")
-                            except Exception:
-                                log.exception("signal message handler")
-            except Exception as e:
-                if self.stopped.is_set():
-                    return
-                log.info("signal channel error: %s", e)
-            finally:
-                self._resp = None
-            self._set(False)
-            if self.stopped.wait(backoff):
-                return
-            backoff = min(backoff * 2, 60)
-
-
 # ---------------- 클라우드플레어 Worker 중계 (1.6~) ----------------
 def relay_scheme(host):
     """개발용 로컬 주소만 ws://, 나머진 항상 wss://"""
@@ -238,8 +153,9 @@ def relay_scheme(host):
 
 
 class RelayChannel:
-    """Worker 중계에 웹소켓으로 계속 붙어 있음 (끊기면 다시). Subscription과 같은 모양.
-    on_msg(topic, 받은 시각, 본문), on_state(). 보내기는 send(본문) — 막힘, 연결 안 됐으면 예외."""
+    """Worker 중계에 웹소켓으로 계속 붙어 있음 (끊기면 다시).
+    on_msg(topic, 받은 시각, 본문), on_state(). 보내기는 send(본문) — 막힘, 연결 안 됐으면 예외.
+    중계는 지난 메시지를 다시 보내지 않음 → 오래된 메시지 거르기가 필요 없음."""
 
     REPLACED_WAIT_S = 30
 
@@ -249,7 +165,6 @@ class RelayChannel:
         self._key = key
         self.on_msg, self.on_state = on_msg, on_state
         self.stopped = threading.Event()
-        self.server_time = 0.0               # 중계는 지난 메시지를 다시 보내지 않음 → 오래된 메시지 거르기 불필요
         self.connected = False
         self.error = None
         self._ws = None
@@ -372,14 +287,14 @@ class Session:
 class PadService:
     """신호 구독 + WebRTC 응답. 입력은 dispatcher.handle(문자열) 로 넘김."""
 
-    def __init__(self, dispatcher, on_change=None, ntfy=NTFY, pad_url=PAD_URL, stun=None, ice_provider=None,
+    def __init__(self, dispatcher, on_change=None, pad_url=PAD_URL, stun=None, ice_provider=None,
                  version="", relay=None):
         self.disp = dispatcher
-        self.relay = relay                    # (Worker 주소, PC 키) — 없으면 예전 ntfy
+        self.relay = relay                    # (Worker 주소, PC 키) — 없으면 신호 연결 안 함 (클라우드플레어 연결 전)
         self.ice_provider = ice_provider      # () → 중계 iceServers 목록 또는 None (네트워크 호출, 막힘)
         self.version = version
         self.on_change = on_change or (lambda: None)
-        self.ntfy, self.pad_url = ntfy, pad_url
+        self.pad_url = pad_url
         self.stun = stun if stun is not None else STUN
         self.link = None
         self.sub = None
@@ -402,7 +317,7 @@ class PadService:
 
     @property
     def signal_kind(self):
-        return "relay" if self.relay else "ntfy"
+        return "relay" if self.relay else "none"
 
     def url(self):
         return self.link.url(self.pad_url, self.relay[0] if self.relay else None) if self.link else ""
@@ -411,7 +326,7 @@ class PadService:
     def _channel(self, link):
         if self.relay:
             return RelayChannel(self.relay[0], self.relay[1], link.topic, self._on_signal, self.on_change)
-        return Subscription(self.ntfy, link.topic, self._on_signal, self.on_change)
+        return None                           # 클라우드플레어 연결 전 — 폰이 찾아올 길이 없음
 
     def new_link(self, secret=None):
         with self._lock:
@@ -425,7 +340,7 @@ class PadService:
         return self.link
 
     def set_relay(self, relay):
-        """신호 중계 바꾸기 (None이면 예전 ntfy). 링크 비밀값은 그대로, 폰에 줄 링크 주소만 바뀜."""
+        """신호 중계 바꾸기 (None이면 신호 연결 끊음). 링크 비밀값은 그대로, 폰에 줄 링크 주소만 바뀜."""
         relay = tuple(relay) if relay else None
         with self._lock:
             if relay == self.relay:
@@ -443,10 +358,7 @@ class PadService:
         ch = self.sub
         if ch is None or ch.topic != link.topic:
             raise ConnectionError("link changed")
-        if isinstance(ch, RelayChannel):
-            ch.send(text)
-        else:
-            publish(self.ntfy, link.topic, text)
+        ch.send(text)
 
     def stop(self):
         if self.sub:
@@ -458,14 +370,11 @@ class PadService:
             pass
         self.loop.call_soon_threadsafe(self.loop.stop)
 
-    # ----- 신호 처리 (ntfy 스레드) -----
+    # ----- 신호 처리 (중계 스레드) -----
     def _on_signal(self, topic, msg_time, text):
         link = self.link
         if not link or topic != link.topic:
             return                                         # 예전 링크
-        sub = self.sub
-        if sub and sub.server_time and msg_time and msg_time < sub.server_time - STALE_S:
-            return                                         # 다시 붙을 때 딸려 온 예전 메시지
         try:
             m, z = unseal(link.key, topic, text)
         except Exception:
