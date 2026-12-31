@@ -26,3 +26,21 @@ python3 test_diag.py      # 진단 기록
 pip install playwright && python3 -m playwright install chromium
 python3 tests/settings/run.py
 ```
+
+## 신호 중계 (relay, PC 프로그램 1.6~)
+
+클라우드플레어 Worker 중계(`pc-agent/cfworker.js`)를 wrangler로 로컬에서 띄우고, 실제 PC 코드와 터치패드 페이지(헤드리스 크롬)를 붙여 봐요. 클라우드플레어 API는 가짜 서버로 흉내 내요 (실제 계정 안 씀).
+
+```
+npm i -g wrangler && pip install websockets==15.0.1 playwright
+cd tests/relay
+python3 -c "import secrets,base64;print('PC_KEY_TEST='+base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode())" > .dev.vars
+wrangler dev --port 8787 --ip 127.0.0.1 &          # .dev.vars는 커밋하지 않음 (.gitignore)
+KEY=$(cut -d= -f2 .dev.vars)
+python3 test_worker.py http://127.0.0.1:8787 $KEY  # Worker 단독: 키, 주제, 크기, PC 없음, PC 교체
+python3 test_cfsetup.py ../..                      # 설치 순서, 마이그레이션, 비밀값, 오류 안내 (가짜 API)
+for s in ok nopc oldlink wrongkey switch relink restart; do python3 run_relay.py ../.. 127.0.0.1:8787 $KEY $s; done
+python3 run_service.py ../.. 127.0.0.1:8787 $KEY   # 서비스 + 네트워크 프로세스 + 페이지
+```
+
+필요한 것: Node 18 이상, 크롬(`/usr/bin/google-chrome`).

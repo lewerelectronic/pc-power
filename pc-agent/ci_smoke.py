@@ -31,6 +31,21 @@ secret = b"0123456789abcdef" * 4
 enc = winsys.dpapi_protect(secret)
 assert enc != secret and winsys.dpapi_unprotect(enc) == secret
 print("DPAPI round-trip OK")
+# 신호 중계 (1.6~): PC 번호(MachineGuid), 저장 (기기 DPAPI) 왕복, Worker 파일
+import tempfile  # noqa: E402
+
+import cfsetup  # noqa: E402
+import store  # noqa: E402
+pid = cfsetup.pc_id()
+assert len(pid) == 8 and pid == cfsetup.pc_id(), pid
+print("relay PC id OK")
+tmp = tempfile.mkdtemp()
+store.save_signal("kyeo-relay.example.workers.dev", "k" * 43, tmp)
+assert store.load_signal(tmp) == ("kyeo-relay.example.workers.dev", "k" * 43)
+store.clear_signal(tmp)
+assert store.load_signal(tmp) is None
+print("relay setting round-trip OK")
+assert "export class Room" in cfsetup.worker_source()
 print("autostart:", winsys.autostart_enabled())
 print("firewall rule (UDP):", winsys.firewall_rule_ok())
 print("install dir:", winsys.install_dir())

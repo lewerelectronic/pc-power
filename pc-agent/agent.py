@@ -31,8 +31,8 @@ import relay
 from padproto import Dispatcher, MockInjector
 from rtcpad import NTFY, PAD_URL, PadService, unb64u
 
-VERSION = "1.5.0"
-STABLE = True           # 검증된 빌드면 True → 안정 채널(latest)로도 배포
+VERSION = "1.6.0"
+STABLE = False           # 검증된 빌드면 True → 안정 채널(latest)로도 배포
 IS_WIN = sys.platform == "win32"
 RESEND_S = 120          # 보드에 다시 알리는 주기 (보드는 10분 지나면 지움)
 LINK_FILE = "link.json"
@@ -108,7 +108,24 @@ T = {
         "close_tray": "트레이 아이콘 닫기 (터치패드는 계속 동작)",
         "logon_input": "로그인 화면에서도 조작 (PIN 입력)",
         "m_features": "기능",
-        "m_relay": "중계 (5G에서 연결이 안 될 때)",
+        "m_relay": "클라우드플레어 (폰 연결에 필요)",
+        "cf_setup": "클라우드플레어 연결 (API 토큰 붙여넣기)",
+        "cf_page": "API 토큰 만들기 (클라우드플레어 열기)",
+        "sig_relay": "신호: 클라우드플레어 중계",
+        "sig_need": "⚠ 클라우드플레어 연결 필요 (폰 연결 안 됨)",
+        "cf_notoken": "클립보드에서 API 토큰을 못 찾았어요.\n클라우드플레어에서 만든 토큰을 복사한 다음 다시 눌러 주세요.",
+        "cf_busy": "클라우드플레어에 설치하는 중이에요. 1분쯤 걸려요…",
+        "cf_ok": "클라우드플레어 연결 완료 ✅\n텔레그램 🖱️로 새 링크를 받아 주세요. 홈 화면 앱은 ⚙︎ → 링크 바꾸기.\n이제 API 토큰은 클라우드플레어에서 지워도 돼요.",
+        "cf_wait": "설치는 끝났는데 새 주소가 아직 안 열렸어요. 몇 분 뒤 텔레그램 🖱️로 새 링크를 받아 주세요.\n이제 API 토큰은 클라우드플레어에서 지워도 돼요.",
+        "cf_turn_new": "\n5G용 TURN 중계 키도 만들어서 켰어요.",
+        "cf_fail": "클라우드플레어 연결 실패: {e}",
+        "cf_e_token": "토큰이 맞지 않거나 만료됐어요",
+        "cf_e_perm": "토큰에 '계정 → Workers 스크립트 → 편집' 권한이 없어요",
+        "cf_e_no_account": "이 토큰으로 볼 수 있는 계정이 없어요",
+        "cf_e_many_accounts": "토큰이 계정 여러 개에 걸려 있어요. 계정 하나만 골라서 다시 만들어 주세요",
+        "cf_e_subdomain": "workers.dev 주소를 만들지 못했어요. 클라우드플레어 대시보드에서 Workers 화면을 한 번 열고 다시 해 주세요",
+        "cf_e_network": "클라우드플레어에 연결하지 못했어요 ({d})",
+        "cf_e_api": "클라우드플레어가 거절했어요 ({d})",
         "m_trouble": "문제 해결",
         "logon_line": "로그인 화면 조작: 켜짐",
         "logon_on_q": "로그인·잠금 화면에서도 폰으로 조작할 수 있게 할까요?\n\n"
@@ -186,7 +203,24 @@ T = {
         "close_tray": "Close tray icon (touchpad keeps working)",
         "logon_input": "Control the sign-in screen too (PIN)",
         "m_features": "Features",
-        "m_relay": "Relay (if 5G can't connect)",
+        "m_relay": "Cloudflare (needed for the phone)",
+        "cf_setup": "Connect Cloudflare (paste API token)",
+        "cf_page": "Create an API token (open Cloudflare)",
+        "sig_relay": "Signal: Cloudflare relay",
+        "sig_need": "⚠ Cloudflare not connected (phone can't connect)",
+        "cf_notoken": "No API token found in the clipboard.\nCopy the token you created on Cloudflare, then try again.",
+        "cf_busy": "Setting up on Cloudflare. This takes about a minute…",
+        "cf_ok": "Cloudflare connected ✅\nGet the new link with 🖱️ in Telegram. Home screen app: ⚙︎ → Change link.\nYou can delete the API token on Cloudflare now.",
+        "cf_wait": "Setup finished, but the new address isn't reachable yet. Get the new link with 🖱️ in Telegram in a few minutes.\nYou can delete the API token on Cloudflare now.",
+        "cf_turn_new": "\nA TURN relay key for 5G was also created and turned on.",
+        "cf_fail": "Cloudflare setup failed: {e}",
+        "cf_e_token": "the token is wrong or expired",
+        "cf_e_perm": "the token lacks 'Account → Workers Scripts → Edit'",
+        "cf_e_no_account": "the token can't see any account",
+        "cf_e_many_accounts": "the token covers several accounts. Create it again for one account only",
+        "cf_e_subdomain": "couldn't create a workers.dev address. Open Workers on the Cloudflare dashboard once, then try again",
+        "cf_e_network": "couldn't reach Cloudflare ({d})",
+        "cf_e_api": "Cloudflare refused ({d})",
         "m_trouble": "Troubleshooting",
         "logon_line": "Sign-in screen control: on",
         "logon_on_q": "Allow controlling the sign-in and lock screen from the phone?\n\n"
@@ -228,7 +262,8 @@ class Agent:
         self.relay = relay.TurnKey(log_dir())
         self.svc = PadService(Dispatcher(inj, watchdog=True), on_change=self.refresh,
                               ntfy=args.ntfy, pad_url=args.pad_url,
-                              ice_provider=self.relay.ice_servers, version=VERSION)
+                              ice_provider=self.relay.ice_servers, version=VERSION,
+                              relay=(args.relay, args.relay_key) if args.relay and args.relay_key else None)
 
     # ---------- 표시 ----------
     def url(self):
@@ -573,6 +608,7 @@ class TrayClient:
         lines.append({"ok": t["board_ok"].format(fw=b.get("fw") or "?"), "none": t["board_none"],
                       "busy": t["board_busy"], "old": t["board_old"],
                       "err": t["board_err"].format(e=b.get("err") or ""), "wait": t["board_wait"]}.get(b.get("state"), t["board_wait"]))
+        lines.append(t["sig_relay"] if st.get("sigrelay") else t["sig_need"])
         r = st.get("relay") or {}
         if r.get("on"):
             lines.append(t["relay_err"].format(e=r["err"]) if r.get("err") else t["relay_on"])
@@ -663,6 +699,56 @@ class TrayClient:
     def do_relay_page(self, *_):
         import webbrowser
         webbrowser.open(relay.DASH_URL)
+
+    def do_cf_page(self, *_):
+        import webbrowser
+        import cfsetup
+        webbrowser.open(cfsetup.TOKEN_PAGE)
+
+    def do_cf_setup(self, *_):
+        """클립보드의 API 토큰으로 클라우드플레어에 신호 중계 설치 → 서비스에 주소·PC 키 저장."""
+        if getattr(self, "_cf_busy", False):
+            self.notify("cf_busy", once=False)
+            return
+        self._cf_busy = True
+
+        def work():
+            import cfsetup
+            from winput import get_clipboard, set_clipboard
+            try:
+                clip = get_clipboard()
+                token = cfsetup.parse_token(clip)
+                if not token:
+                    self.notify("cf_notoken", once=False)
+                    return
+                self.notify("cf_busy", once=False)
+                want_turn = not ((self.st or {}).get("relay") or {}).get("on")
+                key = cfsetup.new_key()
+                try:
+                    res = cfsetup.install(token, key, want_turn=want_turn)
+                except cfsetup.SetupError as e:
+                    why = self.t.get("cf_e_" + e.code, "{d}").format(d=str(e.detail)[:60])
+                    self.notify("cf_fail", self.t["cf_fail"].format(e=why), once=False)
+                    return
+                finally:
+                    token = None
+                r = self.call({"c": "sig_set", "host": res["host"], "key": key}, timeout_s=10)
+                if not r.get("ok"):
+                    raise RuntimeError(r.get("e"))
+                try:                                   # 끝나면 토큰을 클립보드에 남기지 않음 (실패하면 다시 누를 수 있게 둠)
+                    if get_clipboard() == clip:
+                        set_clipboard("")
+                except Exception:
+                    pass
+                extra = ""
+                if res.get("turn"):
+                    kid, sec = res["turn"]
+                    r2 = self.call({"c": "relay_set", "id": kid, "secret": sec}, timeout_s=20)
+                    extra = self.t["cf_turn_new"] if r2.get("ok") else ""
+                self.notify("cf_ok", self.t["cf_ok" if res.get("healthy") else "cf_wait"] + extra, once=False)
+            finally:
+                self._cf_busy = False
+        self._bg(work)
 
     def do_logon_input(self, *_):
         # 확인 창은 트레이 메뉴 처리 밖(별도 스레드)에서 — 메뉴 처리 중에 띄우면 탐색기와 서로 기다리느라 창이 멈춤
@@ -781,11 +867,11 @@ class TrayClient:
         log.info("PC Remote Touchpad tray v%s%s (service mode)", VERSION, "" if STABLE else " (experimental)")
         t = self.t
         I = pystray.MenuItem
-        info = lambda i: I(lambda _: (self.status_lines() + [""] * 6)[i], None, enabled=False,
+        info = lambda i: I(lambda _: (self.status_lines() + [""] * 7)[i], None, enabled=False,
                            visible=lambda _: len(self.status_lines()) > i)
         relay_on = lambda _: bool(((self.st or {}).get("relay") or {}).get("on"))
         menu = pystray.Menu(
-            info(0), info(1), info(2), info(3), info(4), info(5),
+            info(0), info(1), info(2), info(3), info(4), info(5), info(6),
             pystray.Menu.SEPARATOR,
             I(t["copy"], self.do_copy),                                  # 제일 자주 쓰는 건 바로
             pystray.Menu.SEPARATOR,
@@ -794,6 +880,9 @@ class TrayClient:
                 I(t["autostart"], self.do_autostart, checked=lambda _: winsys.autostart_enabled()),
             )),
             I(t["m_relay"], pystray.Menu(
+                I(t["cf_setup"], self.do_cf_setup),
+                I(t["cf_page"], self.do_cf_page),
+                pystray.Menu.SEPARATOR,
                 I(t["relay_paste"], self.do_relay_paste),
                 I(t["relay_page"], self.do_relay_page),
                 I(t["relay_off"], self.do_relay_off, visible=relay_on),
@@ -877,6 +966,8 @@ def main():
     p = argparse.ArgumentParser(description="PC Remote Touchpad")
     p.add_argument("--secret", help="고정 링크 비밀값 (base64url, 테스트용)")
     p.add_argument("--ntfy", default=NTFY, help="신호 서버 (테스트용)")
+    p.add_argument("--relay", help="신호 중계 Worker 주소 (테스트용, 예: 127.0.0.1:8787)")
+    p.add_argument("--relay-key", help="--relay의 PC 키 (테스트용)")
     p.add_argument("--pad-url", default=PAD_URL, help="터치패드 페이지 주소 (테스트용)")
     p.add_argument("--mock", action="store_true", help="입력을 넣지 않고 기록만 (테스트용)")
     p.add_argument("--mock-log", help="--mock 기록 파일")
@@ -938,6 +1029,12 @@ def main():
         import rtcpad
         try:
             ok = rtcpad.selftest()
+            import cfsetup
+            import websockets.sync.client as wsc       # 신호 중계용 (묶였는지)
+            ok = ok and callable(wsc.connect)
+            src = cfsetup.worker_source()                # Worker 파일이 같이 묶였는지
+            ok = ok and "export class Room" in src
+            log.info("relay worker bundled (%d bytes)", len(src))
         except Exception:
             log.exception("selftest failed")
             ok = False

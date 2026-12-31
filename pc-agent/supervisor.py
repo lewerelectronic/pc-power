@@ -13,6 +13,7 @@
 import json
 import logging
 import queue
+import re
 import secrets
 import subprocess
 import threading
@@ -27,6 +28,14 @@ from rtcpad import NTFY, PAD_URL, PadLink, b64u
 log = logging.getLogger("svc")
 
 NET_RESTART_MAX_S = 60
+RELAY_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.workers\.dev$")
+RELAY_HOST_LOCAL = re.compile(r"^(127\.0\.0\.1|localhost):\d{2,5}$")      # 시험용 (allow_local)
+RELAY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+
+def relay_host_ok(host, allow_local=False):
+    return bool(isinstance(host, str) and len(host) <= 200
+                and (RELAY_HOST.match(host) or (allow_local and RELAY_HOST_LOCAL.match(host))))
 INPUT_QUEUE = 400
 
 
@@ -133,8 +142,9 @@ class PopenSpawner:
 
 
 class Supervisor:
-    def __init__(self, spawner, version, ntfy=NTFY, pad_url=PAD_URL, serial=True, folder=None):
+    def __init__(self, spawner, version, ntfy=NTFY, pad_url=PAD_URL, serial=True, folder=None, allow_local=False):
         self.spawner = spawner
+        self.allow_local = allow_local
         self.version = version
         self.ntfy, self.pad_url = ntfy, pad_url
         self.folder = folder or store.data_dir()
@@ -146,6 +156,7 @@ class Supervisor:
             store.save_secret(self.secret, self.folder)
             log.info("made a new link")
         self.turn = relay.TurnKey(self.folder, machine=True)
+        self.signal = store.load_signal(self.folder)          # (Worker 주소, PC 키) — 신호 중계 (1.6~)
         self.net = None
         self.net_fail = 0
         self.net_next = 0.0
@@ -172,7 +183,22 @@ class Supervisor:
 
     # ---------- 링크 ----------
     def url(self):
-        return PadLink(self.secret).url(self.pad_url)
+        sig = self.signal
+        return PadLink(self.secret).url(self.pad_url, sig[0] if sig else None)
+
+    def set_signal(self, sig):
+        """신호 중계 저장/지우기 → 네트워크 프로세스와 보드 링크에 반영."""
+        with self.lock:
+            if sig:
+                store.save_signal(sig[0], sig[1], self.folder)
+            else:
+                store.clear_signal(self.folder)
+            self.signal = tuple(sig) if sig else None
+            net = self.net
+        if net and net.alive():
+            net.send({"t": "relay", "relay": list(sig) if sig else None})
+        if self.board:
+            self.board.kick.set()
 
     def new_link(self):
         with self.lock:
@@ -197,7 +223,9 @@ class Supervisor:
             log.error("could not start network process: %s (retry in %ds)", e, delay)
             return
         child = Child("net", proc, w, r, self._on_net)
-        child.send({"t": "cfg", "k": b64u(self.secret), "ntfy": self.ntfy, "pad": self.pad_url, "v": self.version})
+        sig = self.signal
+        child.send({"t": "cfg", "k": b64u(self.secret), "ntfy": self.ntfy, "pad": self.pad_url, "v": self.version,
+                    "relay": list(sig) if sig else None})
         self.net = child
         log.info("network process started (pid %s)", proc.pid)
 
@@ -407,6 +435,7 @@ class Supervisor:
                     "input": bool(self.helper and self.helper.alive()),
                     "board": self.board.info() if self.board else None,
                     "relay": {"on": self.turn.configured, "err": self.turn.error}, "up": int(time.time() - self.started),
+                    "sigrelay": self.signal[0] if self.signal else None,
                     "logon_input": self.logon_input(), "screen": self.screen(),
                     "secure": bool(self.sec and self.sec.alive())}
         if not trusted:
@@ -439,6 +468,17 @@ class Supervisor:
             store.save_settings(self.settings, self.folder)
             log.info("sign-in screen input turned %s", "ON" if on else "off")
             return {"ok": True, "on": on}
+        if c == "sig_set":
+            host, key = req.get("host"), req.get("key")
+            if not relay_host_ok(host, self.allow_local) or not (isinstance(key, str) and RELAY_KEY.match(key)):
+                return {"ok": False, "e": "format"}
+            self.set_signal((host, key))
+            log.info("signal relay set: %s", host)
+            return {"ok": True, "url": self.url()}
+        if c == "sig_clear":
+            self.set_signal(None)
+            log.info("signal relay removed (back to ntfy)")
+            return {"ok": True, "url": self.url()}
         if c == "relay_clear":
             self.turn.clear()
             log.info("TURN key deleted")
@@ -447,7 +487,7 @@ class Supervisor:
 
     # ---------- 실행 ----------
     def run(self):
-        log.info("service v%s running (signal %s)", self.version, self.ntfy)
+        log.info("service v%s running (signal %s)", self.version, self.signal[0] if self.signal else self.ntfy)
         if self.turn.configured:
             threading.Thread(target=self.turn.ice_servers, daemon=True).start()
         if self.board:

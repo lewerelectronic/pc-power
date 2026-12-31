@@ -5,13 +5,15 @@
     다루다 버그가 터져도 PC 최고 권한으로 바로 이어지지 않음
   - 폰 연결(PadService)만 함. 입력은 직접 넣지 않고 서비스로 넘김
   - 중계 키(클라우드플레어 토큰)는 모름 — 필요할 때 서비스한테 출입증만 받아 옴
+  - 신호 중계(Worker)에 붙을 PC 키는 받음 (그 Worker에 PC로 붙는 것만 할 수 있는 키)
 
 입력 도우미 (--input)
   - 윈도우: 지금 로그인한 사용자 권한으로, 그 사용자의 화면에서 실행 (예전 트레이 프로그램과 같은 권한)
   - 서비스가 보내 주는 입력만 받아서 마우스·키를 움직임
 
 서비스 ↔ 자식: 표준 입출력으로 JSON 한 줄씩
-  서비스 → 네트워크: {"t":"cfg","k":비밀값,"ntfy":…,"pad":…,"v":버전} / {"t":"link","k":…} / {"t":"ice","id":n,"ice":[…]|null}
+  서비스 → 네트워크: {"t":"cfg","k":비밀값,"ntfy":…,"pad":…,"v":버전,"relay":[주소,PC키]|null} / {"t":"link","k":…}
+                     {"t":"relay","relay":[주소,PC키]|null} / {"t":"ice","id":n,"ice":[…]|null}
   네트워크 → 서비스: {"t":"in","m":{입력}} / {"t":"st","c":폰수,"sig":신호연결} / {"t":"ice?","id":n} / {"t":"log",…}
   서비스 → 입력:     {"t":"m",…} 같은 입력 메시지 (padproto 형식)
   입력 → 서비스:     {"t":"ready"} / {"t":"log",…}
@@ -100,6 +102,12 @@ def _log_to(io, debug=False, verbose_ice=False):
     threading.excepthook = hook
 
 
+def _relay(v):
+    if isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, str) and x for x in v):
+        return (v[0], v[1])
+    return None
+
+
 def run_net(debug=False, verbose_ice=False):
     from padproto import Dispatcher, Forward
     from rtcpad import NTFY, PAD_URL, PadService, unb64u
@@ -139,11 +147,13 @@ def run_net(debug=False, verbose_ice=False):
         if t == "cfg" and svc is None:
             svc = PadService(Dispatcher(Forward(forward), status=lambda: dict(inp)), on_change=on_change,
                              ntfy=m.get("ntfy") or NTFY, pad_url=m.get("pad") or PAD_URL,
-                             ice_provider=ice_provider, version=str(m.get("v", "")))
+                             ice_provider=ice_provider, version=str(m.get("v", "")), relay=_relay(m.get("relay")))
             svc.new_link(unb64u(m["k"]))
             log.info("network process ready (pid %d)", os.getpid())
         elif t == "link" and svc is not None:
             svc.new_link(unb64u(m["k"]))
+        elif t == "relay" and svc is not None:
+            svc.set_relay(_relay(m.get("relay")))
         elif t == "ice":
             p = pending.get(m.get("id"))
             if p:

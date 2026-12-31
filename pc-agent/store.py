@@ -4,6 +4,7 @@
 - 데이터:    C:\\ProgramData\\PCRemoteTouchpad\\      (SYSTEM·관리자만 읽기/쓰기, 일반 사용자 접근 불가)
     link.json  폰 링크 비밀값 (기기 DPAPI로 한 번 더 잠금)
     turn.json  클라우드플레어 중계 키 (기기 DPAPI)
+    signal.json 신호 중계(클라우드플레어 Worker) 주소 + PC 키 (기기 DPAPI)
 - 로그:      C:\\ProgramData\\PCRemoteTouchpad\\logs\\  (사용자도 읽기만 가능 — 비밀값은 로그에 안 남김)
 
 예전(1.2.x) 방식은 %LOCALAPPDATA%\\PCRemoteTouchpad 에 프로그램·링크를 둠 → 설치할 때 링크를 옮겨 옴
@@ -122,6 +123,42 @@ def load_old_secret():
         return b if len(b) == 32 else None
     except Exception:
         return None
+
+
+# ---------- 신호 중계 (클라우드플레어 Worker, 1.6~) ----------
+SIGNAL_FILE = "signal.json"
+
+
+def load_signal(folder=None):
+    """(주소, PC 키 문자열) 또는 None."""
+    p = os.path.join(folder or data_dir(), SIGNAL_FILE)
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        key = _unprotect(base64.b64decode(d["k"]), d.get("dpapi")).decode()
+        return (d["host"], key) if d.get("host") and key else None
+    except FileNotFoundError:
+        return None
+    except Exception as e:
+        log.warning("could not load signal relay: %s", e)
+        return None
+
+
+def save_signal(host, key, folder=None):
+    folder = folder or data_dir()
+    os.makedirs(folder, exist_ok=True)
+    raw, how = _protect(key.encode())
+    p = os.path.join(folder, SIGNAL_FILE)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"host": host, "k": base64.b64encode(raw).decode(), "dpapi": how, "at": int(time.time())}, f)
+    os.replace(p + ".tmp", p)
+
+
+def clear_signal(folder=None):
+    try:
+        os.remove(os.path.join(folder or data_dir(), SIGNAL_FILE))
+    except FileNotFoundError:
+        pass
 
 
 # ---------- 설정 (비밀 아님) ----------

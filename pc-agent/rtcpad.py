@@ -3,8 +3,10 @@
 연결 과정
 1) 이 프로그램이 32바이트 비밀값(K)을 만들고 링크  https://…/pc-power/pad/#k=<K>  를 보드에 알려 줌.
    보드는 텔레그램 🖱️ 마우스 버튼에 이 링크를 답장. (# 뒤는 브라우저가 어느 서버에도 보내지 않음)
-2) K에서 ntfy 주제 이름과 암호화 키를 만듦. 폰과 PC가 그 주제로 연결 정보(SDP)를 한 번 주고받음.
-   내용은 AES-GCM으로 암호화 → ntfy.sh도, 주제 이름을 알아낸 사람도 읽거나 위조할 수 없음.
+2) K에서 주제 이름과 암호화 키를 만듦. 폰과 PC가 그 주제로 연결 정보(SDP)를 한 번 주고받음.
+   내용은 AES-GCM으로 암호화 → 중계 서버도, 주제 이름을 알아낸 사람도 읽거나 위조할 수 없음.
+   주고받는 곳 (1.6~): 사용자 클라우드플레어 계정의 Worker 중계 (링크에 &r=<주소>, cfworker.js)
+   예전: ntfy.sh — 2026-12-16부터 ntfy.sh가 웹 페이지의 보내기를 막아서 폰 → PC가 안 됨 (PC끼리 시험용으로만 남김)
 3) 그다음은 폰↔PC 직통 (WebRTC DataChannel, DTLS 암호화). STUN으로 공유기 바깥 주소를 알아내 홀 펀칭.
    서버를 거치는 중계(TURN)는 없음 → 양쪽 공유기가 모두 까다로우면 연결이 안 될 수 있음.
 
@@ -28,6 +30,7 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from urllib.parse import quote
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -141,8 +144,9 @@ class PadLink:
         self.topic, self.key = derive(self.secret)
         self.created = time.time()
 
-    def url(self, base=PAD_URL):
-        return f"{base}#k={b64u(self.secret)}"
+    def url(self, base=PAD_URL, relay=None):
+        u = f"{base}#k={b64u(self.secret)}"
+        return u + f"&r={quote(relay, safe='.:-')}" if relay else u
 
 
 # ---------------- ntfy (신호 주고받기) ----------------
@@ -226,6 +230,115 @@ class Subscription:
             backoff = min(backoff * 2, 60)
 
 
+# ---------------- 클라우드플레어 Worker 중계 (1.6~) ----------------
+def relay_scheme(host):
+    """개발용 로컬 주소만 ws://, 나머진 항상 wss://"""
+    h = host.split(":")[0]
+    return "ws" if h in ("127.0.0.1", "localhost") else "wss"
+
+
+class RelayChannel:
+    """Worker 중계에 웹소켓으로 계속 붙어 있음 (끊기면 다시). Subscription과 같은 모양.
+    on_msg(topic, 받은 시각, 본문), on_state(). 보내기는 send(본문) — 막힘, 연결 안 됐으면 예외."""
+
+    REPLACED_WAIT_S = 30
+
+    def __init__(self, host, key, topic, on_msg, on_state):
+        self.host, self.topic = host, topic
+        self.url = f"{relay_scheme(host)}://{host}/s/{topic}?role=pc"
+        self._key = key
+        self.on_msg, self.on_state = on_msg, on_state
+        self.stopped = threading.Event()
+        self.server_time = 0.0               # 중계는 지난 메시지를 다시 보내지 않음 → 오래된 메시지 거르기 불필요
+        self.connected = False
+        self.error = None
+        self._ws = None
+        self._send_lock = threading.Lock()
+        threading.Thread(target=self._run, name="relay", daemon=True).start()
+
+    def stop(self):
+        self.stopped.set()
+        ws = self._ws
+        if ws is not None:
+            try:
+                ws.close()
+            except Exception:
+                pass
+
+    def send(self, text):
+        ws = self._ws
+        if ws is None or not self.connected:
+            raise ConnectionError("relay not connected")
+        with self._send_lock:
+            ws.send(text)
+
+    def _set(self, ok):
+        if ok != self.connected:
+            self.connected = ok
+            log.info("signal relay %s", "connected" if ok else "disconnected")
+            self.on_state()
+
+    def _run(self):
+        from websockets.exceptions import InvalidStatus
+        from websockets.sync.client import connect
+        backoff = 2
+        while not self.stopped.is_set():
+            wait = None
+            try:
+                ws = connect(self.url, additional_headers={"Authorization": f"Bearer {self._key}"},
+                             user_agent_header=UA, open_timeout=15, close_timeout=3,
+                             ping_interval=20, ping_timeout=20, max_size=65536)
+                self._ws = ws
+                if self.stopped.is_set():
+                    ws.close()
+                    return
+                self.error = None
+                self._set(True)
+                backoff = 2
+                for msg in ws:
+                    if not isinstance(msg, str):
+                        continue
+                    if msg.startswith("!"):                       # 중계 알림
+                        if msg == "!replaced":
+                            log.warning("signal relay: another PC program connected with this link — waiting %ds",
+                                        self.REPLACED_WAIT_S)
+                            wait = self.REPLACED_WAIT_S
+                            ws.close()
+                            break
+                        continue
+                    try:
+                        self.on_msg(self.topic, time.time(), msg)
+                    except Exception:
+                        log.exception("signal message handler")
+            except InvalidStatus as e:
+                code = e.response.status_code
+                self.error = f"HTTP {code}"
+                log.warning("signal relay refused: HTTP %s%s", code, " (PC key not accepted)" if code == 403 else "")
+                if code in (401, 403, 404):
+                    backoff = max(backoff, 30)
+            except Exception as e:
+                if self.stopped.is_set():
+                    return
+                self.error = str(e)[:80] or type(e).__name__
+                log.info("signal relay error: %s", self.error)
+            finally:
+                self._ws = None
+            self._set(False)
+            if self.stopped.wait(wait or backoff):
+                return
+            if not wait:
+                backoff = min(backoff * 2, 60)
+
+
+def relay_health(host, timeout=8):
+    """중계 Worker의 /health — 우리 Worker가 맞으면 True."""
+    url = f"{'http' if relay_scheme(host) == 'ws' else 'https'}://{host}/health"
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        d = json.loads(r.read(4096))
+    return d.get("app") == "kyeo-relay" and d.get("ok") is True
+
+
 # ---------------- WebRTC ----------------
 def cand_summary(sdp):
     """SDP의 ICE 후보 요약 (로그용): host 1.2.3.4 / host mdns / srflx 5.6.7.8 …"""
@@ -260,8 +373,9 @@ class PadService:
     """신호 구독 + WebRTC 응답. 입력은 dispatcher.handle(문자열) 로 넘김."""
 
     def __init__(self, dispatcher, on_change=None, ntfy=NTFY, pad_url=PAD_URL, stun=None, ice_provider=None,
-                 version=""):
+                 version="", relay=None):
         self.disp = dispatcher
+        self.relay = relay                    # (Worker 주소, PC 키) — 없으면 예전 ntfy
         self.ice_provider = ice_provider      # () → 중계 iceServers 목록 또는 None (네트워크 호출, 막힘)
         self.version = version
         self.on_change = on_change or (lambda: None)
@@ -286,20 +400,53 @@ class PadService:
     def signal_ok(self):
         return bool(self.sub and self.sub.connected)
 
+    @property
+    def signal_kind(self):
+        return "relay" if self.relay else "ntfy"
+
     def url(self):
-        return self.link.url(self.pad_url) if self.link else ""
+        return self.link.url(self.pad_url, self.relay[0] if self.relay else None) if self.link else ""
 
     # ----- 링크 -----
+    def _channel(self, link):
+        if self.relay:
+            return RelayChannel(self.relay[0], self.relay[1], link.topic, self._on_signal, self.on_change)
+        return Subscription(self.ntfy, link.topic, self._on_signal, self.on_change)
+
     def new_link(self, secret=None):
         with self._lock:
             old = self.sub
             self.link = PadLink(secret)
-            self.sub = Subscription(self.ntfy, self.link.topic, self._on_signal, self.on_change)
+            self.sub = self._channel(self.link)
             if old:
                 old.stop()
-        log.info("new pad link (topic %s…)", self.link.topic[:9])
+        log.info("new pad link (topic %s…, signal %s)", self.link.topic[:9], self.signal_kind)
         self.on_change()
         return self.link
+
+    def set_relay(self, relay):
+        """신호 중계 바꾸기 (None이면 예전 ntfy). 링크 비밀값은 그대로, 폰에 줄 링크 주소만 바뀜."""
+        relay = tuple(relay) if relay else None
+        with self._lock:
+            if relay == self.relay:
+                return
+            self.relay = relay
+            old = self.sub
+            self.sub = self._channel(self.link) if self.link else None
+            if old:
+                old.stop()
+        log.info("signal now via %s%s", self.signal_kind, f" ({relay[0]})" if relay else "")
+        self.on_change()
+
+    def _publish(self, link, text):
+        """신호 보내기 (막힘 — run_in_executor로)."""
+        ch = self.sub
+        if ch is None or ch.topic != link.topic:
+            raise ConnectionError("link changed")
+        if isinstance(ch, RelayChannel):
+            ch.send(text)
+        else:
+            publish(self.ntfy, link.topic, text)
 
     def stop(self):
         if self.sub:
@@ -376,7 +523,7 @@ class PadService:
         reply = {"k": "ice", "s": sid, "f": "pc", "ts": int(time.time() * 1000), "ice": ice or [], "v": self.version,
                  "caps": list(CAPS)}
         try:
-            await self.loop.run_in_executor(None, publish, self.ntfy, link.topic, seal(link.key, link.topic, reply, compress))
+            await self.loop.run_in_executor(None, self._publish, link, seal(link.key, link.topic, reply, compress))
         except Exception as e:
             log.warning("could not send hello reply: %s", e)
 
@@ -405,7 +552,7 @@ class PadService:
             await self._drop(sid, "error")
         try:
             text = seal(link.key, link.topic, reply, compress)
-            await self.loop.run_in_executor(None, publish, self.ntfy, link.topic, text)
+            await self.loop.run_in_executor(None, self._publish, link, text)
         except Exception as e:
             log.warning("could not send answer: %s", e)
             await self._drop(sid, "publish failed")

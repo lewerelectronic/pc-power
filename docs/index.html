@@ -362,7 +362,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="m-touch">9. 폰 터치패드 (PC 마우스)</h2>
-    <p>보드 펌웨어 <b>2.4.0 이상</b>이 필요하고, PC 프로그램은 <b>1.4 이상</b>을 권해요 (로그인 전 연결, 로그인 화면 조작은 1.4부터).</p>
+    <p>보드 펌웨어 <b>2.4.0 이상</b>, PC 프로그램 <b>1.6 이상</b>이 필요해요 (지금은 설정 탭의 🧪 실험 버전 받기를 켜고 받아요). 처음 한 번 <b>클라우드플레어 연결(9-4)</b>을 해야 해요.</p>
     <p>침대에서 폰으로 PC 마우스를 움직이는 기능이에요. 유튜브 클릭, 스크롤, 재생 정도를 생각하면 돼요 (게임용은 아니에요). PC에 작은 프로그램을 설치해야 해요. 폰과 PC가 <b>다른 와이파이여도, 밖에서 모바일 데이터로도</b> 연결돼요.</p>
     <h3>9-1. 설치</h3>
     <ol>
@@ -393,7 +393,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>끌기, 확대, 옆으로 스크롤, 세 손가락은 PC 프로그램 1.5부터 돼요. 끄는 중에 연결이 끊기면 PC가 2초 뒤 알아서 놓아요.</li>
       <li>폰 화면이 꺼지면 연결이 끊기고, 다시 켜면 자동으로 이어져요.</li>
       <li>링크는 한 번 만들어지면 PC를 재부팅해도 그대로예요. 트레이 메뉴 → 문제 해결 → <b>새 링크 만들기</b>를 눌렀을 때만 바뀌어요.</li>
-      <li>연결 방식: 처음 연결할 때만 연결 정보를 암호화해서 ntfy.sh(무료 알림 서비스)로 주고받고, 그다음은 폰과 PC가 직접 연결돼요 (WebRTC). 마우스 움직임은 어떤 서버도 거치지 않아요.</li>
+      <li>연결 방식: 처음 연결할 때만 연결 정보를 암호화해서 내 클라우드플레어의 신호 중계(9-4)로 주고받고, 그다음은 폰과 PC가 직접 연결돼요 (WebRTC, 안 되면 TURN 중계).</li>
       <li>관리자 확인 창(UAC)과 관리자로 실행한 프로그램은 보안 때문에 조작할 수 없어요. 로그인, 잠금 화면은 9-3에서 켜 두면 조작할 수 있어요.</li>
       <li>텔레그램 안에서 열린 화면에서 제스처가 잘 안 먹으면 ⋮ → <b>브라우저에서 열기</b>로 크롬에서 열어요.</li>
     </ul>
@@ -417,31 +417,40 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>켜 두면 폰 링크를 가진 사람은 로그인 화면도 만질 수 있게 돼요 (PIN을 모르면 로그인은 못 해요). 링크가 샜다 싶으면 <b>새 링크 만들기</b>를 눌러요.</li>
       <li>윈도우 자동 로그인(<b>Win + R</b> → <code>netplwiz</code>)으로도 되지만, 그러면 전원만 켜면 누구나 PC를 쓸 수 있어서 이 방법을 권해요.</li>
     </ul>
-    <h3>9-4. 중계 켜기 (5G 등에서 연결이 안 될 때)</h3>
-    <p>폰이 통신사 5G처럼 직통 연결을 막는 망에 있으면, PC를 찾고도 연결이 안 될 수 있어요. 이럴 땐 클라우드플레어의 TURN 중계를 거치게 하면 돼요. <b>내 클라우드플레어 계정</b>을 쓰고, 한 번만 설정하면 돼요 (5분쯤). 직통이 되는 곳(집 와이파이 등)에선 지금처럼 직통으로 연결되고, 중계는 직통이 안 될 때만 써요.</p>
-    <p><b>조금 번거로운 대신 보안이 단단해요.</b> 남의 서버나 공용 중계를 같이 쓰지 않고 <b>내 계정, 내 키</b>로만 돌아가요. 키는 내 PC에만 암호화돼서 저장되고, 터치패드 내용은 폰과 PC 사이에서 처음부터 끝까지 암호화돼 있어서 중계하는 클라우드플레어도 내용을 볼 수 없어요. 폰에는 1시간이 지나면 못 쓰는 출입증만 가요.</p>
-    <p><b>요금</b>: 매달 1,000GB까지 무료예요. 터치패드는 하루 1시간씩 한 달을 써도 1GB가 안 돼요. 가입할 때 결제 수단(카드, 페이팔) 등록을 요구할 수 있는데, 무료 사용량을 넘을 때만 요금이 나와요.</p>
+    <h3>9-4. 클라우드플레어 연결 (처음 한 번, 꼭 필요)</h3>
+    <p>폰과 PC가 처음 서로를 찾을 때 쓰는 <b>신호 중계</b>를 <b>내 클라우드플레어 계정</b>에 만들어요. PC 프로그램(1.6 이상)이 API 토큰으로 알아서 설치하고, 5G용 TURN 중계 키가 없으면 같이 만들어요. 무료, 5분쯤.</p>
     <ol>
-      <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 이메일, 비밀번호로 가입하고, 인증 메일의 링크를 눌러요. "도메인(웹사이트) 추가" 화면이 나오면 건너뛰어요.</li>
-      <li><b>키 만드는 화면 열기</b>: 로그인한 채로 <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">이 링크</a>를 누르면 바로 <b>Create a TURN Server app</b> 화면이 열려요. (주소 중간의 긴 글자는 계정마다 달라서, 이 링크가 내 계정으로 알아서 바꿔 줘요. PC 트레이 메뉴 → 중계 → <b>중계 키 만들기</b>도 같은 화면을 열어요.)<br>
-        링크가 안 되면 직접 찾아가요: 왼쪽 메뉴 <b>Build</b> 아래의 <b>Realtime</b>을 눌러 펼침 → <b>TURN Server</b> → 오른쪽 위(처음이면 가운데)의 <b>Create</b>. 계정 고르는 화면이 나오면 내 계정을 골라요. 같은 메뉴의 RealtimeKit, Serverless SFU, MoQ Relay는 다른 기능이라 건드리지 않아요.</li>
-      <li><b>키 만들기</b>: Name에 아무 이름(예: pc-touchpad)을 넣고 만들기. 화면에 <b>Turn Token ID</b>(영문, 숫자 32자)와 <b>API Token</b>(64자)이 나와요. API Token은 이때 한 번만 보여 줘요.</li>
-      <li><b>복사</b>: 그 화면에서 <b>Ctrl+A → Ctrl+C</b>로 통째로 복사해요. 또는 메모장에 Turn Token ID와 API Token을 띄어서 한 줄로 적고, 그 줄을 복사해도 돼요.</li>
-      <li><b>붙여넣기</b>: PC 오른쪽 아래 트레이 아이콘을 오른쪽 클릭 → <b>중계</b> → <b>중계 키 붙여넣기</b>. "중계를 켰어요 ✅" 알림이 뜨면 끝이에요. 트레이 아이콘에 마우스를 올리면 "중계: 켜짐"이 보여요.</li>
+      <li><b>가입</b>: <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>에서 가입하고 인증 메일의 링크를 눌러요. "도메인 추가" 화면은 건너뛰어요. 이미 계정이 있으면 그걸 써요.</li>
+      <li><b>토큰 만들기</b>: PC 트레이 메뉴 → <b>클라우드플레어</b> → <b>API 토큰 만들기</b> (또는 <a href="https://dash.cloudflare.com/profile/api-tokens">API 토큰 화면</a>) → <b>Create Token</b> → 맨 아래 <b>Custom token</b>의 <b>Get started</b>.
+        <ul>
+          <li>Token name: 아무거나 (예: 켜 Kit)</li>
+          <li>Permissions: <b>Account</b> | <b>Workers Scripts</b> | <b>Edit</b>. TURN 키를 아직 안 넣었으면 <b>+ Add more</b>로 <b>Account</b> | <b>Realtime</b>(목록에 없으면 <b>Calls</b>) | <b>Edit</b>도</li>
+          <li>Account Resources: <b>Include</b> | 내 계정 하나</li>
+          <li>TTL: 오늘부터 내일까지 (설치할 때만 써요)</li>
+        </ul>
+        <b>Continue to summary</b> → <b>Create Token</b> → 나온 토큰 옆 <b>Copy</b>.</li>
+      <li><b>붙여넣기</b>: 트레이 메뉴 → <b>클라우드플레어</b> → <b>클라우드플레어 연결 (API 토큰 붙여넣기)</b>. 1분쯤 뒤 "클라우드플레어 연결 완료 ✅"가 뜨면 끝이에요. 트레이에 "신호: 클라우드플레어 중계"가 보여요.</li>
+      <li><b>새 링크 받기</b>: 텔레그램 🖱️ 마우스로 새 링크를 받아요. 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</li>
+      <li><b>토큰 지우기</b>: API 토큰 화면에서 방금 만든 토큰을 지워요. PC는 토큰을 저장하지 않아서 설치가 끝나면 필요 없어요.</li>
     </ol>
+    <details><summary>더 알아보기 (요금, 보안, 예전 TURN 키, 안 될 때)</summary>
     <ul>
-      <li>연결되면 터치패드 위쪽 지연 시간 옆에 <b>직통</b> 또는 <b>중계</b>가 표시돼요.</li>
-      <li>키는 이 PC에서 관리자만 열 수 있는 폴더에 윈도우 암호화(DPAPI)로 저장되고, 폰에는 1시간짜리 출입증만 전달돼요.</li>
-      <li>"TURN 키가 맞지 않아요"가 뜨면: 키 ID와 토큰이 잘리지 않고 다 복사됐는지 확인해요. API Token을 잃어버렸거나 남에게 보였다면, TURN Server 화면에서 그 키를 지우고 새로 만들어 다시 붙여 넣어요.</li>
-      <li><b>사용량 보기</b>: 클라우드플레어 Realtime → TURN Server → 내 키 이름을 누르면 <b>Egress</b>(요금 기준), <b>Ingress</b>(무료) 그래프가 보여요. 잠깐 써 보면 수백 KB 수준이에요.</li>
-      <li>끄려면 트레이 → 중계 → <b>중계 끄기</b>.</li>
+      <li><b>왜 필요해요?</b> 예전엔 ntfy.sh(공용 알림 서비스)로 연결 정보를 주고받았는데, 2026년 12월부터 ntfy.sh가 웹 페이지에서 보내는 걸 막아서 폰 → PC가 안 돼요. 그래서 내 계정에 작은 중계를 둬요.</li>
+      <li><b>요금</b>: Workers는 하루 10만 요청까지 무료라서 터치패드 연결 몇 번은 티도 안 나요. TURN은 매달 1,000GB까지 무료예요 (하루 1시간씩 한 달을 써도 1GB가 안 돼요). 무료 사용량을 넘기면 그날은 멈추고, 결제 수단을 넣지 않았으면 요금은 안 나와요.</li>
+      <li><b>보안</b>: 중계는 연결 정보만 전달하고, 내용은 링크 비밀값으로 암호화돼 있어서 클라우드플레어도 못 읽어요. PC는 이 PC만 아는 키로 중계에 붙고, 폰은 링크가 맞을 때만 PC를 찾을 수 있어요. 마우스 움직임은 연결된 뒤 폰과 PC가 직접 (안 되면 TURN으로) 주고받아요.</li>
+      <li><b>만들어지는 것</b>: Workers의 <b>kyeo-relay</b> (주소 kyeo-relay.&lt;내 하위 주소&gt;.workers.dev). PC를 여러 대 쓰면 같은 토큰 방식으로 PC마다 붙여 넣어요 (PC마다 키가 따로).</li>
+      <li><b>이미 TURN 키를 넣어 썼다면</b> 지우지 말고 그대로 둬요. 토큰의 Realtime 권한은 빼도 돼요.</li>
+      <li><b>TURN 키를 직접 넣으려면</b>: 클라우드플레어 Realtime → TURN Server → Create로 키를 만들고, 그 화면을 Ctrl+A → Ctrl+C로 복사한 뒤 트레이 → 클라우드플레어 → <b>중계 키 붙여넣기</b>. 연결되면 터치패드 위쪽에 <b>직통</b> 또는 <b>중계</b>가 보여요.</li>
+      <li><b>연결 실패 알림</b>: "권한이 없어요"면 토큰의 Workers Scripts가 Edit인지, "계정 여러 개"면 Account Resources를 내 계정 하나로 했는지 확인하고 토큰을 다시 만들어요. "주소가 아직 안 열렸어요"면 몇 분 뒤 🖱️로 새 링크를 받아요.</li>
     </ul>
+    </details>
     <h3>9-5. 안 될 때</h3>
     <table>
       <tr><th>증상</th><th>확인할 것</th></tr>
       <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>PC가 켜져 있는지 확인해요. 트레이 메뉴 위쪽에 "서비스: 켜짐"이 보여야 해요. "서비스에 연결이 안 돼요"면 PC 프로그램을 다시 설치해요. 방금 켰다면 1분쯤 뒤에 다시 눌러요.</td></tr>
       <tr><td>"PC가 응답하지 않아요"</td><td>PC가 켜져 있는지 확인해요 (원격으로 켰다면 1~2분 기다려요. 로그인 전에도 연결돼요). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
-      <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>중계 켜기(9-4)</b>를 하면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → 문제 해결 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사, 학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계를 켜 두면 이런 네트워크에서도 대부분 돼요.</td></tr>
+      <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>TURN 중계 키(9-4)</b>가 켜져 있으면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → 문제 해결 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사, 학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계를 켜 두면 이런 네트워크에서도 대부분 돼요.</td></tr>
+      <tr><td>"새 링크가 필요해요"</td><td>예전 링크예요. PC 프로그램을 1.6 이상으로 업데이트하고 <b>클라우드플레어 연결(9-4)</b>을 한 다음, 🖱️ 마우스로 새 링크를 받아요.</td></tr>
       <tr><td>"인터넷에 연결할 수 없어요"</td><td>폰의 인터넷 연결을 확인해요.</td></tr>
       <tr><td>폰에 "PC가 로그인 화면이에요"</td><td>로그인하면 조작돼요. 폰으로 로그인하려면 9-3의 <b>로그인 화면에서도 조작</b>을 켜요.</td></tr>
       <tr><td>폰에 "관리자 확인 창은…"</td><td>UAC 창은 보안 때문에 폰으로 못 눌러요. PC에서 직접 누르거나 원격 접속 프로그램으로 눌러요.</td></tr>
@@ -454,7 +463,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>링크에는 PC 프로그램이 처음 만든 비밀값이 들어 있고, PC에 저장돼서 재부팅해도 그대로예요. 링크는 등록된 텔레그램 계정에만 보내지고, 폰에서 한 번 열면 주소창에서 지우고 폰(브라우저, 홈 화면 앱)에만 기억해 둬요. 링크가 있으면 PC가 켜져 있는 동안 어디서든 마우스를 움직일 수 있으니 다른 사람에게 보내지 마세요. 걱정되면 트레이 메뉴 → 문제 해결 → <b>새 링크 만들기</b>로 예전 링크를 바로 끊어요.</li>
       <li>PC 프로그램은 역할을 나눠서 돌아요. 인터넷을 다루는 부분은 가장 낮은 권한으로, 마우스, 키 입력은 로그인한 사용자 권한으로 돌고, 관리 서비스는 인터넷을 쓰지 않아요. 로그인 화면 입력(켰을 때만)은 로그인, 잠금 화면일 때만 들어가요. 링크 비밀값과 중계 키는 관리자만 열 수 있는 폴더에 저장돼요.</li>
-      <li>연결 정보는 링크의 비밀값으로 암호화(AES-GCM)해서 주고받아서 ntfy.sh도 내용을 볼 수 없어요. 직통 연결은 WebRTC 기본 암호화(DTLS)로 보호돼요.</li>
+      <li>연결 정보는 링크의 비밀값으로 암호화(AES-GCM)해서 주고받아서 신호 중계(클라우드플레어)도 내용을 볼 수 없어요. 직통 연결은 WebRTC 기본 암호화(DTLS)로 보호돼요.</li>
       <li>제거: 트레이 아이콘 → <b>제거</b> → 관리자 확인 창 <b>예</b> (서비스, 프로그램, 저장된 링크와 중계 키, 방화벽 규칙, 자동 실행을 지워요).</li>
     </ul>
 
@@ -646,7 +655,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </ul>
 
     <h2 id="e-touch">9. Phone touchpad (PC mouse)</h2>
-    <p>Requires board firmware <b>2.4.0 or later</b>. PC app <b>1.4 or later</b> is recommended (connecting before sign-in and controlling the sign-in screen start with 1.4).</p>
+    <p>Requires board firmware <b>2.4.0 or later</b> and PC app <b>1.6 or later</b> (for now, turn on 🧪 Get experimental versions on the Settings tab to download it). <b>Connect Cloudflare (9-4)</b> once.</p>
     <p>Move the PC's mouse from your phone while you're in bed — think YouTube-level clicking, scrolling and playback (not for gaming). It needs a small program on the PC. It works <b>even on a different Wi-Fi, or outside on mobile data</b>.</p>
     <h3>9-1. Install</h3>
     <ol>
@@ -677,7 +686,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>Dragging, zoom, sideways scrolling and three-finger swipes need PC app 1.5 or later. If the connection drops mid-drag, the PC lets go after 2 seconds.</li>
       <li>The connection drops when your phone screen turns off and resumes when it's back on.</li>
       <li>Once made, the link stays the same even after the PC reboots. It only changes when you use tray menu → Troubleshooting → <b>Make a new link</b>.</li>
-      <li>How it connects: only for the first moment, connection details are encrypted and exchanged through ntfy.sh (a free notification service); after that your phone and PC connect directly (WebRTC). Mouse movements never pass through a server.</li>
+      <li>How it connects: only for the first moment, connection details are encrypted and exchanged through the signal relay on your Cloudflare account (9-4); after that your phone and PC connect directly (WebRTC, or the TURN relay if direct fails).</li>
       <li>Admin prompts (UAC) and programs run as administrator can't be controlled, for security. The sign-in and lock screen can be controlled once you turn it on in 9-3.</li>
       <li>If gestures don't work well inside Telegram's browser, use ⋮ → <b>Open in browser</b> to open it in Chrome.</li>
     </ul>
@@ -701,31 +710,40 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
       <li>When it's on, anyone with your phone link could also use the sign-in screen (they still need your PIN to sign in). If you think the link leaked, use <b>Make a new link</b>.</li>
       <li>Windows automatic sign-in (<b>Win + R</b> → <code>netplwiz</code>) also works, but then anyone can use the PC just by powering it on, so this method is recommended.</li>
     </ul>
-    <h3>9-4. Turn on the relay (if it won't connect on 5G etc.)</h3>
-    <p>If your phone is on a network that blocks direct connections, like mobile 5G, it may find your PC but still fail to connect. In that case, route it through Cloudflare's TURN relay. It uses <b>your own Cloudflare account</b> and is a one-time setup (about 5 minutes). Where a direct connection works (e.g. home Wi-Fi) it still connects directly; the relay is only used when direct fails.</p>
-    <p><b>A bit more setup, but solid security.</b> No shared or third-party relay: it runs only on <b>your own account and key</b>. The key is stored encrypted only on your PC, and the touchpad data is encrypted end to end between your phone and PC, so even Cloudflare, which relays it, can't read it. Your phone only gets a pass that stops working after an hour.</p>
-    <p><b>Cost</b>: the first 1,000 GB each month are free. The touchpad uses under 1 GB a month even at an hour a day. Cloudflare may ask for a payment method (card or PayPal) when you sign up; you're only charged beyond the free allowance.</p>
+    <h3>9-4. Connect Cloudflare (one time, required)</h3>
+    <p>This creates the <b>signal relay</b> your phone and PC use to find each other, on <b>your own Cloudflare account</b>. The PC app (1.6 or later) installs it with an API token, and also creates a TURN relay key for 5G if you don't have one. Free, about 5 minutes.</p>
     <ol>
-      <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with your email and a password, then click the link in the verification email. If it asks you to add a domain (website), skip it.</li>
-      <li><b>Open the key creation page</b>: while signed in, click <a href="https://dash.cloudflare.com/?to=/:account/realtime/turn/create">this link</a> to go straight to <b>Create a TURN Server app</b>. (The long part in the middle of the address differs per account; this link fills in yours. PC tray menu → Relay → <b>Create a relay key</b> opens the same page.)<br>
-        If the link doesn't work, go there yourself: left menu, under <b>Build</b>, click <b>Realtime</b> to expand it → <b>TURN Server</b> → <b>Create</b> at the top right (or in the middle the first time). If it asks you to pick an account, pick yours. RealtimeKit, Serverless SFU and MoQ Relay in the same menu are different features; leave them alone.</li>
-      <li><b>Create a key</b>: enter any Name (e.g. pc-touchpad) and create. The page shows a <b>Turn Token ID</b> (32 letters/digits) and an <b>API Token</b> (64). The API Token is shown only this once.</li>
-      <li><b>Copy</b>: on that page press <b>Ctrl+A → Ctrl+C</b> to copy everything. Or write the Turn Token ID and API Token on one line in Notepad, separated by a space, and copy that line.</li>
-      <li><b>Paste</b>: right-click the tray icon at the bottom right of the PC → <b>Relay</b> → <b>Paste relay key</b>. When "Relay is on ✅" appears, you're done. Hovering over the tray icon shows "Relay: on".</li>
+      <li><b>Sign up</b>: at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>, then click the link in the verification email. Skip "add a domain". If you already have an account, use it.</li>
+      <li><b>Create a token</b>: PC tray menu → <b>Cloudflare</b> → <b>Create an API token</b> (or the <a href="https://dash.cloudflare.com/profile/api-tokens">API tokens page</a>) → <b>Create Token</b> → <b>Get started</b> next to <b>Custom token</b> at the bottom.
+        <ul>
+          <li>Token name: anything (e.g. Kyeo Kit)</li>
+          <li>Permissions: <b>Account</b> | <b>Workers Scripts</b> | <b>Edit</b>. If you haven't added a TURN key yet, also <b>+ Add more</b> → <b>Account</b> | <b>Realtime</b> (or <b>Calls</b>) | <b>Edit</b></li>
+          <li>Account Resources: <b>Include</b> | your one account</li>
+          <li>TTL: today to tomorrow (it's only used during setup)</li>
+        </ul>
+        <b>Continue to summary</b> → <b>Create Token</b> → <b>Copy</b> next to the token.</li>
+      <li><b>Paste</b>: tray menu → <b>Cloudflare</b> → <b>Connect Cloudflare (paste API token)</b>. After about a minute "Cloudflare connected ✅" appears. The tray shows "Signal: Cloudflare relay".</li>
+      <li><b>Get the new link</b>: tap 🖱️ Mouse in Telegram. In the home screen app use ⚙︎ → <b>Change link</b>.</li>
+      <li><b>Delete the token</b> on the API tokens page. The PC doesn't keep it, and it isn't needed after setup.</li>
     </ol>
+    <details><summary>More (cost, security, existing TURN key, errors)</summary>
     <ul>
-      <li>Once connected, <b>direct</b> or <b>relay</b> appears next to the latency at the top of the touchpad.</li>
-      <li>The key is stored on this PC in a folder only administrators can open, encrypted with Windows DPAPI; your phone only receives a 1-hour pass.</li>
-      <li>If "The TURN key didn't work" appears: check that the key ID and token were copied in full. If you lost the API Token or someone else saw it, delete that key on the TURN Server page, create a new one and paste again.</li>
-      <li><b>Check usage</b>: Cloudflare Realtime → TURN Server → click your key's name to see <b>Egress</b> (billed) and <b>Ingress</b> (free) graphs. A short session is a few hundred KB.</li>
-      <li>To turn it off: tray → Relay → <b>Turn relay off</b>.</li>
+      <li><b>Why?</b> Connection details used to go through ntfy.sh (a public notification service). Since December 2026 ntfy.sh blocks sending from web pages, so phone → PC stopped working. A small relay on your own account replaces it.</li>
+      <li><b>Cost</b>: Workers is free up to 100,000 requests a day; a touchpad connection uses a handful. TURN is free up to 1,000 GB a month (an hour a day for a month is under 1 GB). Past the free allowance it just stops for the day, and without a payment method you're never charged.</li>
+      <li><b>Security</b>: the relay only passes connection details, encrypted with the link's secret, so Cloudflare can't read them. The PC connects with a key only it knows, and a phone can only find the PC with the right link. Mouse movements go directly between phone and PC (or via TURN) once connected.</li>
+      <li><b>What gets created</b>: a Worker named <b>kyeo-relay</b> (address kyeo-relay.&lt;your subdomain&gt;.workers.dev). With several PCs, paste a token on each PC (each gets its own key).</li>
+      <li><b>If you already added a TURN key</b>, keep it. You can leave out the Realtime permission.</li>
+      <li><b>To add a TURN key by hand</b>: Cloudflare Realtime → TURN Server → Create, copy the page with Ctrl+A → Ctrl+C, then tray → Cloudflare → <b>Paste relay key</b>. Once connected, <b>direct</b> or <b>relay</b> shows at the top of the touchpad.</li>
+      <li><b>Setup errors</b>: "lacks … permission" → check Workers Scripts is Edit; "several accounts" → set Account Resources to one account, then create the token again. "Address isn't reachable yet" → get a new link with 🖱️ in a few minutes.</li>
     </ul>
+    </details>
     <h3>9-5. Troubleshooting</h3>
     <table>
       <tr><th>Symptom</th><th>What to check</th></tr>
       <tr><td>"The PC app isn't running"</td><td>Make sure the PC is on. The top of the tray menu should show "Service: on". If it says "Can't reach the service", reinstall the PC app. If you just turned it on, try again in about a minute.</td></tr>
       <tr><td>"Your PC isn't answering"</td><td>Make sure the PC is on (after a remote power-on, wait 1–2 minutes; it connects even before sign-in). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
-      <tr><td>"Found your PC, but couldn't connect"</td><td><b>Turning on the relay (9-4)</b> fixes most cases. Before that, use PC tray menu → Troubleshooting → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. With the relay on, most such networks work too.</td></tr>
+      <tr><td>"Found your PC, but couldn't connect"</td><td><b>A TURN relay key (9-4)</b> fixes most cases. Before that, use PC tray menu → Troubleshooting → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. With the relay on, most such networks work too.</td></tr>
+      <tr><td>"You need a new link"</td><td>It's an old link. Update the PC app to 1.6 or later, do <b>Connect Cloudflare (9-4)</b>, then get a new link with 🖱️ Mouse.</td></tr>
       <tr><td>"Can't reach the internet"</td><td>Check your phone's internet connection.</td></tr>
       <tr><td>Phone says "Your PC is on the sign-in screen"</td><td>It works after you sign in. To sign in from the phone, turn on <b>Control the sign-in screen too</b> in 9-3.</td></tr>
       <tr><td>Phone says "Admin prompts (UAC) can't be clicked…"</td><td>UAC prompts can't be clicked from the phone, for security. Click it on the PC or through a remote desktop app.</td></tr>
@@ -738,7 +756,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <ul>
       <li>The link contains a secret the PC app made once and saved, so it stays the same after reboots. It's only sent to the registered Telegram account, and once opened on your phone it's removed from the address bar and remembered only on the phone (browser or home-screen app). Anyone with the link can move your mouse from anywhere while the PC is on, so don't share it. If you're worried, use tray menu → Troubleshooting → <b>Make a new link</b> to cut off old links right away.</li>
       <li>The PC app runs in separate parts: the part that handles the internet runs with the lowest privileges, mouse/keyboard input runs with the signed-in user's privileges, and the managing service doesn't use the internet. Sign-in screen input (only when turned on) goes in only on the sign-in or lock screen. The link secret and relay key are stored in a folder only administrators can open.</li>
-      <li>Connection details are encrypted (AES-GCM) with the link's secret, so ntfy.sh can't read them. The direct connection is protected by WebRTC's built-in encryption (DTLS).</li>
+      <li>Connection details are encrypted (AES-GCM) with the link's secret, so the signal relay (Cloudflare) can't read them. The direct connection is protected by WebRTC's built-in encryption (DTLS).</li>
       <li>To remove it: tray icon → <b>Uninstall</b> → <b>Yes</b> in the administrator prompt (removes the service, the program, the saved link and relay key, the firewall rule and autostart).</li>
     </ul>
 

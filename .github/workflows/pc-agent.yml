@@ -37,7 +37,7 @@ jobs:
         run: |
           python icon.py app.ico
           # 1) 프로그램 (폴더 형태) — 설치되면 C:\Program Files\PCRemoteTouchpad 에 그대로 들어감
-          pyinstaller --noconfirm --onedir --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --hidden-import win32timezone --collect-submodules aiortc --collect-submodules aioice agent.py
+          pyinstaller --noconfirm --onedir --windowed --name PCRemoteTouchpad --icon app.ico --hidden-import pystray._win32 --hidden-import win32timezone --collect-submodules aiortc --collect-submodules aioice --collect-submodules websockets --add-data "cfworker.js;." agent.py
           if ($LASTEXITCODE -ne 0) { throw "app build failed" }
           # 2) 내려받는 설치 파일 하나 (안에 프로그램 폴더가 zip으로)
           python -c "import shutil; shutil.make_archive('payload', 'zip', 'dist', 'PCRemoteTouchpad')"

@@ -186,7 +186,7 @@ def uninstall_elevated():
     _run(f'netsh advfirewall firewall delete rule name="{RULE_NAME}"')
     d = store.program_dir()
     kill_under(d)
-    for f in (store.LINK_FILE, relay.FILE):                 # 비밀값부터 확실히 지움
+    for f in (store.LINK_FILE, relay.FILE, store.SIGNAL_FILE):     # 비밀값부터 확실히 지움
         try:
             os.remove(os.path.join(store.data_dir(), f))
         except OSError:

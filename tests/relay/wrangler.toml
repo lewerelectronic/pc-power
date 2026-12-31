@@ -1,0 +1,12 @@
+# 로컬 시험용 (wrangler dev). 실제 설치는 PC 프로그램이 API로 함 (pc-agent/cfsetup.py)
+name = "kyeo-relay"
+main = "../../pc-agent/cfworker.js"
+compatibility_date = "2025-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
