@@ -447,7 +447,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h3>9-5. 안 될 때</h3>
     <table>
       <tr><th>증상</th><th>확인할 것</th></tr>
-      <tr><td>"PC 프로그램이 실행 중이 아니에요"</td><td>PC가 켜져 있는지 확인해요. 트레이 메뉴 위쪽에 "서비스: 켜짐"이 보여야 해요. "서비스에 연결이 안 돼요"면 PC 프로그램을 다시 설치해요. 방금 켰다면 1분쯤 뒤에 다시 눌러요.</td></tr>
+      <tr><td>"PC 프로그램과 연락이 안 돼요" (2.5.0까지는 "PC 프로그램이 실행 중이 아니에요")</td><td>PC가 켜져 있는지 확인해요. 트레이 메뉴 위쪽에 "서비스: 켜짐"이 보여야 해요. "서비스에 연결이 안 돼요"면 PC 프로그램을 다시 설치해요. 방금 켰다면 1분쯤 뒤에 다시 눌러요. 켜져 있는데도 이러면 설정 페이지 탭을 닫고, 그래도 안 되면 보드 USB를 뽑았다 꽂아요 (다른 프로그램이 보드 USB를 쥐고 있을 때).</td></tr>
       <tr><td>"PC가 응답하지 않아요"</td><td>PC가 켜져 있는지 확인해요 (원격으로 켰다면 1~2분 기다려요. 로그인 전에도 연결돼요). 트레이가 "인터넷 연결 확인 중…"이면 PC의 인터넷 연결을 확인해요. PC에서 <b>새 링크 만들기</b>를 했다면 🖱️ 마우스로 새 링크를 받거나, 홈 화면 앱은 ⚙︎ → <b>링크 바꾸기</b>.</td></tr>
       <tr><td>"PC는 찾았는데 연결이 안 돼요"</td><td><b>TURN 중계 키(9-4)</b>가 켜져 있으면 대부분 해결돼요. 그 전에 PC 트레이 메뉴 → 문제 해결 → <b>방화벽 허용</b> → 관리자 확인 창 <b>예</b>를 하고 다시 해 봐요 (설치 때 거절했거나, 모바일 데이터에서만 안 될 때 대부분 이거예요). 그래도 안 되면 양쪽 네트워크가 둘 다 직접 연결을 막는 경우예요 (일부 회사, 학교 와이파이 등). 폰을 와이파이 ↔ 모바일 데이터로 바꿔서 해 봐요. 중계를 켜 두면 이런 네트워크에서도 대부분 돼요.</td></tr>
       <tr><td>"새 링크가 필요해요"</td><td>예전 링크예요. PC 프로그램을 1.6 이상으로 업데이트하고 <b>클라우드플레어 연결(9-4)</b>을 한 다음, 🖱️ 마우스로 새 링크를 받아요.</td></tr>
@@ -740,7 +740,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     <h3>9-5. Troubleshooting</h3>
     <table>
       <tr><th>Symptom</th><th>What to check</th></tr>
-      <tr><td>"The PC app isn't running"</td><td>Make sure the PC is on. The top of the tray menu should show "Service: on". If it says "Can't reach the service", reinstall the PC app. If you just turned it on, try again in about a minute.</td></tr>
+      <tr><td>"Can't reach the PC app" (up to 2.5.0: "The PC app isn't running")</td><td>Make sure the PC is on. The top of the tray menu should show "Service: on". If it says "Can't reach the service", reinstall the PC app. If you just turned it on, try again in about a minute. If it's running and this keeps happening, close the settings page tab, and if that doesn't help, unplug the board's USB and plug it back in (another program may be holding the board's USB).</td></tr>
       <tr><td>"Your PC isn't answering"</td><td>Make sure the PC is on (after a remote power-on, wait 1–2 minutes; it connects even before sign-in). If the tray says "Checking the internet connection…", check the PC's internet. If you used <b>Make a new link</b> on the PC, get the new link with 🖱️ Mouse, or in the home-screen app use ⚙︎ → <b>Change link</b>.</td></tr>
       <tr><td>"Found your PC, but couldn't connect"</td><td><b>A TURN relay key (9-4)</b> fixes most cases. Before that, use PC tray menu → Troubleshooting → <b>Allow through firewall</b> → administrator prompt <b>Yes</b>, then try again (this is usually it if you declined during install or it only fails on mobile data). If it still fails, both networks block direct connections (some office/school Wi-Fi). Switch the phone between Wi-Fi and mobile data. With the relay on, most such networks work too.</td></tr>
       <tr><td>"You need a new link"</td><td>It's an old link. Update the PC app to 1.6 or later, do <b>Connect Cloudflare (9-4)</b>, then get a new link with 🖱️ Mouse.</td></tr>
@@ -1079,7 +1079,7 @@ esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
     </div>
   </section>
 
-  <footer><span data-i18n="footer">켜 Kit 설정 페이지</span> <span id="pageVer">v2.5.0</span></footer>
+  <footer><span data-i18n="footer">켜 Kit 설정 페이지</span> <span id="pageVer">v2.5.1</span></footer>
 </div>
 
 <script src="vendor/qrcode.js"></script>

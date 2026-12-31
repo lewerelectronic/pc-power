@@ -76,7 +76,7 @@
 #include "HWCDC.h"
 
 // ===================== 고정 설정 =====================
-static const char* FW_VERSION = "2.5.0";
+static const char* FW_VERSION = "2.5.1";
 static const bool FW_STABLE = true;          // 검증된 빌드면 true → 버전 뒤에 (stable) 표시
 // 주소, 설정 저장 이름(prefs "pcpower")은 이름이 '켜 Kit'으로 바뀌어도 그대로 둠 → 예전 보드가 업데이트해도 설정과 링크 유지
 static const char* OTA_BASE   = "https://lewerelectronic.github.io/pc-power/firmware/";  // ota.json + 앱 이미지
@@ -251,8 +251,13 @@ void logf(const char* fmt, ...) {
   char buf[200];
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(buf, sizeof buf, fmt, ap);
+  int n = vsnprintf(buf, sizeof buf, fmt, ap);
   va_end(ap);
+  // 로그는 버릴 수 있는 것: USB 쪽에서 포트를 열어 놓고 안 읽어 가면 전송 버퍼가 차는데,
+  // 그때 기다리지 않고 버림 (2.5.1~, 설정 페이지/PC 프로그램 응답(emit)은 그대로 보냄)
+  if (n < 0) return;
+  size_t len = (size_t)n < sizeof buf ? (size_t)n : sizeof buf - 1;
+  if ((size_t)Serial.availableForWrite() < len + 2) return;
   Serial.println(buf);
 }
 
@@ -834,10 +839,12 @@ void sendMouseLink() {
     return;
   }
   if (!agentFresh()) {
-    send(L("PC 프로그램이 실행 중이 아니에요.\n"
-           "PC에서 'PC 원격 터치패드'를 켜 주세요. 방금 켰거나 로그인했다면 10초쯤 뒤에 다시 눌러 주세요.",
-           "The PC app isn't running.\n"
-           "Start 'PC Remote Touchpad' on the PC. If you just started it or signed in, try again in about 10 seconds."));
+    send(L("PC 프로그램과 연락이 안 돼요.\n"
+           "PC에서 'PC 원격 터치패드'가 켜져 있는지 확인해 주세요. 방금 켰거나 로그인했다면 10초쯤 뒤에 다시 눌러 주세요.\n"
+           "켜져 있는데도 이러면 보드 USB를 뽑았다가 다시 꽂아 주세요.",
+           "Can't reach the PC app.\n"
+           "Check that 'PC Remote Touchpad' is running on the PC. If you just started it or signed in, try again in about 10 seconds.\n"
+           "If it's running and this keeps happening, unplug the board's USB and plug it back in."));
     return;
   }
   String url = agent.pad + (en() ? "&l=en" : "&l=ko");
@@ -2034,6 +2041,7 @@ void setup() {
   led(false);
 
   Serial.setRxBufferSize(1024);
+  Serial.setTxBufferSize(2048);            // 로그 여러 줄과 응답이 한꺼번에 나가도 안 넘치게 (기본 256)
   Serial.begin(115200);
   delay(200);
 

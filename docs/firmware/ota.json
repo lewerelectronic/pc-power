@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0",
+  "version": "2.5.1",
   "stable": true,
   "file": "pcpower-app.bin",
-  "size": 1382560,
-  "md5": "204e5e0cd0084493073eea9ba80a367e",
+  "size": 1382816,
+  "md5": "88356fb165ccbc51c3a266c57a394082",
   "exp": {
-    "version": "2.5.0",
+    "version": "2.5.1",
     "stable": true,
     "file": "pcpower-app.bin",
-    "size": 1382560,
-    "md5": "204e5e0cd0084493073eea9ba80a367e"
+    "size": 1382816,
+    "md5": "88356fb165ccbc51c3a266c57a394082"
   }
 }

@@ -733,7 +733,10 @@
     if (tl.length === 3 && g.max === 3 && g.mode !== "switch" && g.mode !== "done") { g.mode = null; g.tx = g.ty = 0; }
   };
 
+  // 빨간 안내(#msg)의 버튼은 터치패드 바깥처럼: 여기서 preventDefault하면 폰에서 버튼 클릭이 안 생김
+  const inMsg = (e) => !!(e.target && e.target.closest && e.target.closest("#msg"));
   pad.addEventListener("touchstart", (e) => {
+    if (inMsg(e)) return;
     e.preventDefault();
     const now = performance.now();
     stopFling();
@@ -749,6 +752,7 @@
   }, { passive: false });
 
   pad.addEventListener("touchmove", (e) => {
+    if (inMsg(e)) return;
     e.preventDefault();
     if (!g) return;
     const now = performance.now();
@@ -814,6 +818,7 @@
   }, { passive: false });
 
   const end = (e) => {
+    if (inMsg(e)) return;
     e.preventDefault();
     if (!g) return;
     if (g.mode === "scroll" && e.touches.length < 2 && !g.flung) {    // 두 손가락 중 하나라도 떼는 순간 관성 판단
@@ -843,7 +848,7 @@
 
   // 마우스로 열었을 때(테스트용)도 대충 동작
   let md = null;
-  pad.addEventListener("mousedown", (e) => { md = { x: e.clientX, y: e.clientY, t: performance.now(), travel: 0 }; });
+  pad.addEventListener("mousedown", (e) => { if (inMsg(e)) return; md = { x: e.clientX, y: e.clientY, t: performance.now(), travel: 0 }; });
   pad.addEventListener("mousemove", (e) => {
     if (!md) return;
     const dx = e.clientX - md.x, dy = e.clientY - md.y; md.x = e.clientX; md.y = e.clientY; md.travel += Math.hypot(dx, dy);
