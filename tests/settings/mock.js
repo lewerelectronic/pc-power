@@ -9,6 +9,7 @@
   const SENS = ['wifi', 'token', 'pair', 'unpair', 'reset'];
   function handle(req) {
     window.__sent.push(req.cmd);
+    if (req.cmd === 'info' && window.__infoMute) { window.__infoMute--; return; }   // 막 켜진 기기처럼 처음 몇 번은 답 없음
     const res = { id: req.id, ok: true };
     if (SENS.includes(req.cmd) && state.why) {
       Object.assign(res, { ok: false, error: 'locked', why: state.why, pin: true, ask: false });
@@ -23,7 +24,12 @@
         break;
       case 'wifi':
         state.wifi.ssid = req.ssid; push(res);
-        setTimeout(() => push({ evt: 'wifi', connected: true, ssid: req.ssid, ip: '192.168.0.24' }), 300);
+        setTimeout(() => push(window.__wifiFail ? { evt: 'wifi', connected: false, reason: window.__wifiFail }
+          : { evt: 'wifi', connected: true, ssid: req.ssid, ip: '192.168.0.24' }), window.__wifiDelay || 300);
+        return;
+      case 'token':
+        res.bot = 'sw_home_pc_bot';
+        setTimeout(() => push(res), window.__tokenDelay || 0);
         return;
       case 'unpair': state.tg.owner = false; state.pin = false; break;
       case 'pair': Object.assign(res, { code: '482913', bot: state.tg.bot, ttl: 600 }); break;

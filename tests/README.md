@@ -47,4 +47,6 @@ python3 tap_buttons.py ../../docs                  # 폰(터치)에서 빨간 �
 
 설정 페이지가 기기를 쥐고만 있지 않는지 (가려지거나 쉬면 놓고 다시 엶, 한 탭만): `python3 tests/settings/park.py`
 
+설정 페이지 가림막 (연결 중 기다림, 실패 이유, PC 프로그램 다운로드 안내, 캡처는 tests/settings/shots/): `python3 tests/settings/veil.py`
+
 필요한 것: Node 18 이상, 크롬(`/usr/bin/google-chrome`).

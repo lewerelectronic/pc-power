@@ -18,3 +18,4 @@ tests/fwsim/fixtures/unsigned.bin
 tests/fwsim/fixtures/tampered.bin
 tests/fwsim/fixtures/otherkey.bin
 tests/settings/*.png
+tests/settings/shots/
